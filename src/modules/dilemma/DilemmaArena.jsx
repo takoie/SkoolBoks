@@ -11,7 +11,7 @@ function DilemmaArena() {
       <SessionEditor
         sessionId={view.sessionId}
         onBack={() => setView({ mode: "list" })}
-        onPresent={() => setView({ mode: "present", sessionId: view.sessionId })}
+        onPresent={() => setView({ mode: "present", sessionId: view.sessionId, from: "editor" })}
       />
     );
   }
@@ -20,7 +20,7 @@ function DilemmaArena() {
     return (
       <PresentationView
         sessionId={view.sessionId}
-        onBack={() => setView({ mode: "editor", sessionId: view.sessionId })}
+        onBack={() => setView({ mode: view.from, sessionId: view.sessionId })}
       />
     );
   }
@@ -28,7 +28,7 @@ function DilemmaArena() {
   return (
     <SessionList
       onOpen={(sessionId) => setView({ mode: "editor", sessionId })}
-      onPresent={(sessionId) => setView({ mode: "present", sessionId })}
+      onPresent={(sessionId) => setView({ mode: "present", sessionId, from: "list" })}
     />
   );
 }

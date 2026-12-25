@@ -1,3 +1,4 @@
+import { isTauri } from "@tauri-apps/api/core";
 import { load } from "@tauri-apps/plugin-store";
 import { encryptPayload, decryptPayload } from "../lib/encryption";
 
@@ -11,17 +12,18 @@ export const tauriStorage = {
   getItem: async (name) => {
     try {
       let rawValue = null;
-      try {
-        const store = await getStore();
-        rawValue = await store.get(name);
-        if (rawValue === undefined || rawValue === null) {
-          if (name === "skoolboks-store") {
-            rawValue = await store.get("skoolbox-store");
+      if (isTauri())
+        try {
+          const store = await getStore();
+          rawValue = await store.get(name);
+          if (rawValue === undefined || rawValue === null) {
+            if (name === "skoolboks-store") {
+              rawValue = await store.get("skoolbox-store");
+            }
           }
+        } catch (err) {
+          console.warn("Tauri store read warning:", err);
         }
-      } catch (err) {
-        console.warn("Tauri store read warning:", err);
-      }
 
       if (rawValue) {
         if (typeof rawValue === "string" && rawValue.startsWith("enc_v1:")) {
@@ -57,6 +59,8 @@ export const tauriStorage = {
         localStorage.setItem(name, encryptedValue);
       } catch (e) {}
 
+      if (!isTauri()) return;
+
       // Save to Tauri plugin store and explicitly flush to disk with store.save()
       const store = await getStore();
       await store.set(name, encryptedValue);
@@ -71,6 +75,7 @@ export const tauriStorage = {
         localStorage.removeItem(name);
       } catch (e) {}
 
+      if (!isTauri()) return;
       const store = await getStore();
       await store.delete(name);
       await store.save();

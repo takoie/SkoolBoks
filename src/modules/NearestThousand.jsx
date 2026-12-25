@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Eye, EyeOff, Hash, Info, Play, RotateCcw, Square, X } from "lucide-react";
+import { Eye, EyeOff, Hash, Info, Play, RotateCcw, Square } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { playSound } from "../lib/sound";
 import { findClosestArrangement } from "../lib/nearestThousand";
+import { usePresenting } from "../lib/appWindow";
 import Die3D from "../components/Die3D";
+import Modal from "../components/ui/Modal";
+import ModulePage from "../components/ui/ModulePage";
 
 const TOTAL_ROUNDS = 9;
 // Short pause after landing before the button unlocks, so a double-tap on
@@ -15,6 +17,7 @@ const AUTO_INTERVAL = 3000;
 
 function NearestThousand() {
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
+  const presenting = usePresenting();
   const [draws, setDraws] = useState([]);
   // Mirrors `draws` synchronously so drawNext always sees the true latest
   // value even if a second click fires before React re-renders.
@@ -90,183 +93,142 @@ function NearestThousand() {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <h2 className="font-heading text-3xl font-semibold text-ink">
-            Nærmest tusen
-          </h2>
+    <ModulePage
+      title="Nærmest tusen"
+      width="full"
+      fill
+      hideHeader={presenting}
+      actions={
+        <button type="button" onClick={() => setShowInfo(true)} className="btn">
+          <Info className="size-5" aria-hidden="true" />
+          Slik spiller dere
+        </button>
+      }
+      className="gap-5 @min-[56rem]:flex-row"
+    >
+      <div className="flex min-h-0 min-w-0 flex-[1.35] flex-col gap-4">
+        {/* The die stage is 2.15 dice high, so this fills the box, unless the box
+            is so narrow that the die would be cropped. */}
+        <div className="flex min-h-0 flex-1 items-center [container-type:size]">
+          <div className="w-full" style={{ "--die": "min(100cqh / 2.15, 50cqw)" }}>
+            <Die3D request={request} onImpact={handleImpact} onLand={handleLand} />
+          </div>
+        </div>
+
+        {/* Reserved height so the bar appearing doesn't move anything. */}
+        <div className="h-2 shrink-0 overflow-hidden rounded-full bg-base-300">
+          {auto && (
+            <div
+              key={request?.key}
+              className="auto-progress h-full rounded-full bg-primary"
+              style={{ animationDuration: `${AUTO_INTERVAL}ms` }}
+            />
+          )}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={() => setShowInfo(true)}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-all duration-150 hover:bg-ink/10 active:scale-90"
-            aria-label="Hvordan spillet fungerer"
+            onClick={drawNext}
+            disabled={done || rolling || auto}
+            className="btn min-w-60 text-2xl btn-xl btn-primary"
           >
-            <Info size={20} aria-hidden="true" />
+            <Hash className="size-7" aria-hidden="true" />
+            {done ? "Alle er kastet" : rolling ? "Kaster…" : "Neste kast"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuto((v) => !v)}
+            disabled={done}
+            aria-pressed={auto}
+            className={`btn btn-lg ${auto ? "btn-secondary" : ""}`}
+          >
+            {auto ? (
+              <Square className="size-5" aria-hidden="true" />
+            ) : (
+              <Play className="size-5" aria-hidden="true" />
+            )}
+            {auto ? "Stopp automatisk" : "Automatisk runde"}
           </button>
         </div>
-        <p className="font-heading text-xl font-semibold text-ink/70">
-          Kast {draws.length} av {TOTAL_ROUNDS}
-        </p>
       </div>
 
-      {showInfo &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in"
-            onClick={() => setShowInfo(false)}
-          >
-            <div
-              className="relative w-full max-w-md rounded-xl2 bg-surface p-8 text-left shadow-clay animate-modal-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                onClick={() => setShowInfo(false)}
-                className="absolute right-4 top-4 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-ink/10"
-                aria-label="Lukk"
+      {/* The slots are always rendered and the fasit swaps into the same grid,
+          so nothing shifts as digits arrive. */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 rounded-box border border-base-300 bg-base-100 p-5 shadow-clay">
+        <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-4">
+          <h2 className="font-heading text-2xl font-bold">
+            {fasitVisible ? "Fasit: nærmeste mulige sum" : "Trukne tall"}
+          </h2>
+          <p className="text-lg text-ink-muted">
+            Kast {draws.length} av {TOTAL_ROUNDS}
+          </p>
+        </div>
+        <div className="min-h-0 flex-1 [container-type:size]">
+          <div className="grid h-full grid-cols-3 grid-rows-3 gap-3">
+            {slots.map((digit, i) => (
+              <span
+                key={`${fasitVisible ? "f" : "d"}-${i}-${digit ?? "empty"}`}
+                className={`relative flex items-center justify-center rounded-field border-2 font-heading text-[min(24cqw,25cqh)] leading-none font-extrabold ${
+                  digit === undefined
+                    ? "border-dashed border-base-300"
+                    : fasitVisible
+                      ? "animate-pop-in border-accent-lime bg-accent-lime text-accent-ink"
+                      : i === draws.length - 1
+                        ? "animate-pop-in border-accent-gold bg-accent-gold text-accent-ink"
+                        : "border-primary bg-primary text-primary-content"
+                }`}
               >
-                <X size={18} aria-hidden="true" />
-              </button>
-
-              <h3 className="mb-4 font-heading text-xl font-semibold text-ink">
-                Slik spilles Nærmest tusen
-              </h3>
-              <p className="font-body text-base text-ink/80">
-                Lag et 3×3 rutenett. Når tallet vises så må det plasseres
-                raskt før neste tall kommer. Når alle sifrene er skrevet inn
-                i rutenettet så adderes tallene nedover. De som er nærmest
-                1000 (over og under) vinner!
-              </p>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Both columns have a fixed footprint (slots are always rendered, the
-          fasit swaps into the same grid), so nothing shifts as digits arrive. */}
-      <div className="grid w-full items-start gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="flex flex-col items-center gap-5">
-          <div
-            className="w-full"
-            style={{ "--die": "clamp(7rem, 24vh, 16rem)" }}
-          >
-            <Die3D
-              request={request}
-              onImpact={handleImpact}
-              onLand={handleLand}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={drawNext}
-              disabled={done || rolling || auto}
-              className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-3 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
-            >
-              <Hash size={24} aria-hidden="true" />
-              {done ? "Alle kast trukket" : rolling ? "Kaster…" : "Neste kast"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuto((v) => !v)}
-              disabled={done}
-              aria-pressed={auto}
-              className={`flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 border-2 px-6 py-3 font-heading text-lg font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                auto
-                  ? "border-primary bg-primary/10 text-primary hover:bg-primary/20"
-                  : "border-primary/40 text-primary hover:bg-primary/10"
-              }`}
-            >
-              {auto ? (
-                <Square size={20} aria-hidden="true" />
-              ) : (
-                <Play size={20} aria-hidden="true" />
-              )}
-              {auto ? "Stopp automatisk" : "Automatisk runde"}
-            </button>
-          </div>
-
-          {/* Reserved height so the bar appearing doesn't move anything. */}
-          <div className="h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-ink/10">
-            {auto && (
-              <div
-                key={request?.key}
-                className="auto-progress h-full rounded-full bg-primary"
-                style={{ animationDuration: `${AUTO_INTERVAL}ms` }}
-              />
-            )}
+                {digit === undefined && (
+                  <span className="absolute top-1 left-2 font-body text-base font-semibold text-ink-muted">
+                    {i + 1}
+                  </span>
+                )}
+                {digit}
+              </span>
+            ))}
           </div>
         </div>
-
-        <div className="mx-auto flex w-full max-w-md flex-col gap-4">
-          <div
-            className={`rounded-xl2 border p-4 shadow-clay transition-colors ${
-              fasitVisible
-                ? "border-accent-lime/50 bg-accent-lime/10"
-                : "border-border-subtle bg-surface"
-            }`}
+        <p className="min-h-8 shrink-0 font-heading text-2xl font-bold">
+          {fasitVisible &&
+            `Sum: ${fasit.total} (${fasit.difference >= 0 ? "+" : ""}${fasit.difference} fra 1000)`}
+        </p>
+        <div className="flex shrink-0 gap-3">
+          <button
+            type="button"
+            onClick={() => setShowFasit((v) => !v)}
+            disabled={!done}
+            className={`btn flex-1 btn-lg ${done && !fasitVisible ? "btn-primary" : ""}`}
           >
-            <h3 className="mb-3 font-heading text-lg font-semibold text-ink">
-              {fasitVisible ? "Fasit – nærmeste mulige sum" : "Trukne tall"}
-            </h3>
-            <div className="grid grid-cols-3 gap-3">
-              {slots.map((digit, i) => (
-                <span
-                  key={`${fasitVisible ? "f" : "d"}-${i}-${digit ?? "empty"}`}
-                  className={`relative flex aspect-[5/4] items-center justify-center rounded-xl2 border-2 font-heading text-[clamp(2rem,6vh,3.5rem)] font-extrabold leading-none ${
-                    digit === undefined
-                      ? "border-dashed border-ink/15 text-transparent"
-                      : fasitVisible
-                        ? "border-accent-lime/50 bg-surface text-ink animate-pop-in"
-                        : i === draws.length - 1
-                          ? "border-accent-gold bg-accent-gold/25 text-ink animate-pop-in"
-                          : "border-primary/25 bg-primary/10 text-primary"
-                  }`}
-                >
-                  <span className="absolute left-2 top-1 font-body text-xs font-semibold text-ink/35">
-                    {digit === undefined ? i + 1 : ""}
-                  </span>
-                  {digit}
-                </span>
-              ))}
-            </div>
-            <p className="mt-3 min-h-[2.75rem] font-heading text-lg font-semibold text-ink/80">
-              {fasitVisible
-                ? `Sum: ${fasit.total} (${fasit.difference >= 0 ? "+" : ""}${fasit.difference} fra 1000)`
-                : done
-                  ? "Alle tallene er trukket."
-                  : "Tallene dukker opp her i rekkefølgen de kastes."}
-            </p>
-          </div>
-
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => setShowFasit((v) => !v)}
-              disabled={!done}
-              className="flex min-h-touch min-w-0 flex-1 cursor-pointer items-center justify-center gap-3 rounded-xl2 border-2 border-accent-lime/60 bg-accent-lime/20 px-6 py-3 font-heading text-xl font-semibold text-ink transition-colors hover:bg-accent-lime/35 disabled:cursor-not-allowed disabled:border-ink/10 disabled:bg-transparent disabled:text-ink/40"
-            >
-              {fasitVisible ? (
-                <EyeOff size={24} aria-hidden="true" />
-              ) : (
-                <Eye size={24} aria-hidden="true" />
-              )}
-              {fasitVisible ? "Skjul fasit" : "Vis fasit"}
-            </button>
-            <button
-              type="button"
-              onClick={reset}
-              className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 border-2 border-ink/10 px-5 py-3 font-heading text-lg font-semibold text-ink transition-colors hover:bg-ink/5"
-            >
-              <RotateCcw size={22} aria-hidden="true" />
+            {fasitVisible ? (
+              <EyeOff className="size-6" aria-hidden="true" />
+            ) : (
+              <Eye className="size-6" aria-hidden="true" />
+            )}
+            {fasitVisible ? "Skjul fasit" : "Vis fasit"}
+          </button>
+          {(!presenting || done) && (
+            <button type="button" onClick={reset} className="btn btn-lg">
+              <RotateCcw className="size-5" aria-hidden="true" />
               Nullstill
             </button>
-          </div>
+          )}
         </div>
       </div>
-    </div>
+
+      {showInfo && (
+        <Modal title="Slik spiller dere Nærmest tusen" icon={Info} onClose={() => setShowInfo(false)}>
+          <ol className="list-decimal space-y-3 pl-6 text-lg">
+            <li>Alle tegner et rutenett på 3 × 3.</li>
+            <li>Skriv hvert tall inn i en ledig rute før neste tall kommer.</li>
+            <li>
+              Når rutenettet er fullt, er hver rad et tresifret tall. Legg sammen de tre tallene.
+            </li>
+            <li>Den som er nærmest 1000, over eller under, vinner.</li>
+          </ol>
+        </Modal>
+      )}
+    </ModulePage>
   );
 }
 

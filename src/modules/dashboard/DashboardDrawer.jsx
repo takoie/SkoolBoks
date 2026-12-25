@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
+import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy } from "@dnd-kit/sortable";
 import ModuleCard from "../../components/ModuleCard";
 
@@ -21,55 +22,46 @@ export default function DashboardDrawer({
   moveModuleToCategory,
   categoryOptions,
 }) {
+  // Without this an empty category could not receive a dragged module.
+  const { setNodeRef, isOver } = useDroppable({ id: cat.id, disabled: !isEditMode });
+
   return (
     <div
       id={`cat-container-${cat.id}`}
-      className="rounded-xl2 border border-ink/10 bg-surface/30 p-4 transition-all hover:border-ink/20 shadow-sm"
+      ref={setNodeRef}
+      className={`rounded-box ${isOver ? "bg-primary/10" : ""}`}
     >
       {/* Category Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-ink/10 pb-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => onToggleCollapse(cat.id)}
-            className="flex cursor-pointer items-center gap-2 text-left font-heading text-xl font-bold text-ink transition-colors hover:text-primary"
-            aria-expanded={!isCollapsed}
-          >
-            {isCollapsed ? (
-              <ChevronDown size={22} className="text-ink/60" />
-            ) : (
-              <ChevronUp size={22} className="text-ink/60" />
-            )}
-          </button>
-
           {isEditingThisCat ? (
-            <form
-              onSubmit={(e) => onRenameSubmit(cat.id, e)}
-              className="flex items-center gap-2"
-            >
+            <form onSubmit={(e) => onRenameSubmit(cat.id, e)} className="flex items-center gap-2">
               <input
                 type="text"
                 autoFocus
                 value={editingName}
                 onChange={(e) => setEditingName(e.target.value)}
-                className="rounded-lg border-2 border-primary bg-surface px-3 py-1 font-heading text-lg font-bold text-ink focus:outline-none"
+                className="input text-lg font-bold"
               />
-              <button
-                type="submit"
-                className="cursor-pointer rounded-lg bg-primary px-3 py-1 font-heading text-sm font-semibold text-white hover:bg-primary-hover"
-              >
+              <button type="submit" className="btn btn-primary btn-sm">
                 Lagre
               </button>
             </form>
           ) : (
-            <div className="flex items-center gap-2">
-              <span className="font-heading text-xl font-bold text-ink">
+            <h2>
+              <button
+                type="button"
+                onClick={() => onToggleCollapse(cat.id)}
+                className="flex cursor-pointer items-center gap-2 rounded-field font-heading text-2xl font-bold text-ink"
+                aria-expanded={!isCollapsed}
+              >
                 {cat.name}
-              </span>
-              <span className="rounded-full bg-ink/10 px-2.5 py-0.5 font-body text-xs font-semibold text-ink/70">
-                {cat.modules.length}
-              </span>
-            </div>
+                <ChevronDown
+                  className={`size-5 text-ink-muted transition-transform ${isCollapsed ? "-rotate-90" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+            </h2>
           )}
         </div>
 
@@ -85,7 +77,7 @@ export default function DashboardDrawer({
                 }}
                 aria-label={`Endre navn på ${cat.name}`}
                 title="Endre navn"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-ink/10 bg-surface text-ink/70 shadow-sm transition-colors hover:bg-ink/5 hover:text-ink"
+                className="btn btn-square btn-sm"
               >
                 <Pencil size={15} />
               </button>
@@ -97,7 +89,7 @@ export default function DashboardDrawer({
               disabled={index === 0}
               aria-label={`Flytt ${cat.name} opp`}
               title="Flytt opp"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-ink/10 bg-surface text-ink/70 shadow-sm transition-colors hover:bg-ink/5 disabled:opacity-30 disabled:cursor-not-allowed"
+              className="btn btn-square btn-sm"
             >
               <ChevronUp size={16} />
             </button>
@@ -108,7 +100,7 @@ export default function DashboardDrawer({
               disabled={index === totalCategories - 1}
               aria-label={`Flytt ${cat.name} ned`}
               title="Flytt ned"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-ink/10 bg-surface text-ink/70 shadow-sm transition-colors hover:bg-ink/5 disabled:opacity-30 disabled:cursor-not-allowed"
+              className="btn btn-square btn-sm"
             >
               <ChevronDown size={16} />
             </button>
@@ -119,7 +111,7 @@ export default function DashboardDrawer({
                 onClick={() => onDeleteCategory(cat.id)}
                 aria-label={`Slett kategori ${cat.name}`}
                 title="Slett kategori"
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-destructive/20 bg-destructive/10 text-destructive shadow-sm transition-colors hover:bg-destructive hover:text-white"
+                className="btn btn-square btn-sm text-error"
               >
                 <Trash2 size={15} />
               </button>
@@ -130,18 +122,15 @@ export default function DashboardDrawer({
 
       {/* Modules Grid */}
       {!isCollapsed && (
-        <SortableContext
-          items={cat.modules.map((m) => m.id)}
-          strategy={rectSortingStrategy}
-        >
+        <SortableContext items={cat.modules.map((m) => m.id)} strategy={rectSortingStrategy}>
           {cat.modules.length === 0 ? (
-            <div className="flex min-h-[120px] w-full items-center justify-center rounded-xl border-2 border-dashed border-ink/15 p-6 text-center text-ink/50">
+            <div className="flex w-full items-center justify-center rounded-box border-2 border-dashed border-base-300 p-6 text-center text-ink-muted">
               <span className="font-body text-base">
-                Ingen moduler i denne kategorien. Dra moduler hit eller velg kategorien på en modul.
+                Kategorien er tom. Trykk «Tilpass», og dra en modul hit.
               </span>
             </div>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-6">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-3">
               {cat.modules.map((m) => (
                 <ModuleCard
                   key={m.id}
@@ -156,9 +145,7 @@ export default function DashboardDrawer({
                   onRemove={() => hideModule(m.id)}
                   categories={categoryOptions}
                   currentCategoryId={cat.id}
-                  onMoveToCategory={(targetCatId) =>
-                    moveModuleToCategory(m.id, targetCatId)
-                  }
+                  onMoveToCategory={(targetCatId) => moveModuleToCategory(m.id, targetCatId)}
                 />
               ))}
             </div>

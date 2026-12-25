@@ -1,27 +1,20 @@
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { Play, Plus, Trash2 } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
+import ModulePage from "../../components/ui/ModulePage";
 
 function makeId() {
   return crypto.randomUUID();
 }
 
-function QuizEditor({ quizId, onDone }) {
+function QuizEditor({ quizId, onDone, onPlay }) {
   const quiz = useAppStore((s) => s.quizzes[quizId]);
   const updateQuiz = useAppStore((s) => s.updateQuiz);
 
   if (!quiz) {
     return (
-      <div className="mx-auto max-w-2xl text-center">
-        <p className="mb-4 text-lg text-ink/70">Fant ikke quizen.</p>
-        <button
-          type="button"
-          onClick={onDone}
-          className="mx-auto flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-5 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-        >
-          <ArrowLeft size={20} aria-hidden="true" />
-          Tilbake til quizliste
-        </button>
-      </div>
+      <ModulePage title="Jeopardy" onBack={onDone} backLabel="Tilbake til quizlisten">
+        <p className="text-lg text-ink-muted">Fant ikke quizen.</p>
+      </ModulePage>
     );
   }
 
@@ -90,60 +83,62 @@ function QuizEditor({ quizId, onDone }) {
   }
 
   return (
-    <div className="w-full">
-      <div className="mb-6 flex flex-wrap items-center gap-4">
-        <button
-          type="button"
-          onClick={onDone}
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-          aria-label="Tilbake til quizliste"
-        >
-          <ArrowLeft size={22} aria-hidden="true" />
-        </button>
+    <ModulePage
+      title="Rediger quiz"
+      onBack={onDone}
+      backLabel="Tilbake til quizlisten"
+      width="full"
+      actions={
+        <>
+          <button type="button" onClick={addCategory} className="btn">
+            <Plus className="size-5" aria-hidden="true" />
+            Kategori
+          </button>
+          <button type="button" onClick={addPointLevel} className="btn">
+            <Plus className="size-5" aria-hidden="true" />
+            Poengnivå
+          </button>
+          <button type="button" onClick={onPlay} className="btn btn-primary">
+            <Play className="size-5" aria-hidden="true" />
+            Spill
+          </button>
+        </>
+      }
+    >
+      <label className="mb-4 flex max-w-2xl flex-col gap-1 font-semibold text-ink">
+        Navn på quizen
         <input
           value={quiz.name}
           onChange={(e) => updateQuiz(quizId, { name: e.target.value })}
-          className="min-h-touch flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2 font-heading text-2xl font-semibold text-ink"
+          className="input input-lg w-full font-heading font-bold"
         />
-        <button
-          type="button"
-          onClick={addCategory}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-        >
-          <Plus size={18} aria-hidden="true" />
-          Kategori
-        </button>
-        <button
-          type="button"
-          onClick={addPointLevel}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-        >
-          <Plus size={18} aria-hidden="true" />
-          Poengnivå
-        </button>
-      </div>
+      </label>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100 p-3 shadow-clay">
         <table className="w-full border-separate border-spacing-2">
           <thead>
             <tr>
-              <th />
+              <th scope="col" className="w-0 text-left font-heading text-ink-muted">
+                Poeng
+              </th>
               {quiz.categories.map((cat) => (
-                <th key={cat.id} className="min-w-[220px]">
-                  <div className="flex items-center gap-2">
+                <th key={cat.id} scope="col" className="min-w-60">
+                  <div className="flex items-center gap-1">
                     <input
                       value={cat.name}
                       onChange={(e) => renameCategory(cat.id, e.target.value)}
-                      className="min-h-touch flex-1 rounded-xl2 border-2 border-primary/30 bg-primary/10 px-3 py-2 text-center font-heading text-lg font-semibold text-primary"
+                      aria-label="Kategorinavn"
+                      className="input min-w-0 flex-1 text-center font-heading text-lg font-bold"
                     />
                     {quiz.categories.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removeCategory(cat.id)}
                         aria-label={`Fjern ${cat.name}`}
-                        className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                        title="Fjern kategorien"
+                        className="btn btn-square btn-ghost btn-error"
                       >
-                        <Trash2 size={16} aria-hidden="true" />
+                        <Trash2 className="size-5" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -154,8 +149,8 @@ function QuizEditor({ quizId, onDone }) {
           <tbody>
             {quiz.points.map((point) => (
               <tr key={point.id}>
-                <td className="whitespace-nowrap align-top">
-                  <div className="flex items-center gap-2">
+                <td className="align-top">
+                  <div className="flex flex-col items-center gap-1">
                     <input
                       type="number"
                       value={point.value}
@@ -165,16 +160,18 @@ function QuizEditor({ quizId, onDone }) {
                           renamePointValue(point.id, parsed);
                         }
                       }}
-                      className="min-h-touch w-20 rounded-xl2 border-2 border-ink/10 bg-surface px-2 py-2 text-center font-heading text-lg font-semibold text-ink"
+                      aria-label="Poeng"
+                      className="input w-24 text-center font-heading text-lg font-bold"
                     />
                     {quiz.points.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removePointLevel(point.id)}
                         aria-label={`Fjern poengnivå ${point.value}`}
-                        className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                        title="Fjern poengnivået"
+                        className="btn btn-square btn-ghost btn-error"
                       >
-                        <Trash2 size={16} aria-hidden="true" />
+                        <Trash2 className="size-5" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -182,6 +179,7 @@ function QuizEditor({ quizId, onDone }) {
                 {quiz.categories.map((cat) => {
                   const key = `${cat.id}-${point.id}`;
                   const cell = quiz.cells[key] ?? { question: "", answer: "" };
+                  const cellLabel = `${cat.name} ${point.value}`;
                   return (
                     <td key={key} className="align-top">
                       <textarea
@@ -192,8 +190,9 @@ function QuizEditor({ quizId, onDone }) {
                           })
                         }
                         placeholder="Spørsmål"
+                        aria-label={`Spørsmål, ${cellLabel}`}
                         rows={2}
-                        className="mb-2 w-full rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-2 font-body text-base text-ink"
+                        className="textarea mb-2 w-full text-base"
                       />
                       <textarea
                         value={cell.answer}
@@ -201,8 +200,9 @@ function QuizEditor({ quizId, onDone }) {
                           setCell(cat.id, point.id, { answer: e.target.value })
                         }
                         placeholder="Svar"
+                        aria-label={`Svar, ${cellLabel}`}
                         rows={2}
-                        className="w-full rounded-xl2 border-2 border-accent-lime/40 bg-accent-lime/10 px-3 py-2 font-body text-base text-ink"
+                        className="textarea w-full textarea-success text-base"
                       />
                     </td>
                   );
@@ -212,7 +212,7 @@ function QuizEditor({ quizId, onDone }) {
           </tbody>
         </table>
       </div>
-    </div>
+    </ModulePage>
   );
 }
 

@@ -21,19 +21,16 @@ import {
   Check,
   Pencil,
   FolderPlus,
+  Search,
+  Network,
   GitFork,
   StickyNote,
   Cloud,
 } from "lucide-react";
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
+import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove } from "@dnd-kit/sortable";
 import { useAppStore, normalizeDashboardState } from "../store/useAppStore";
+import ModuleCard from "../components/ModuleCard";
 import ModuleDrawer from "../components/ModuleDrawer";
 import DashboardDrawer from "./dashboard/DashboardDrawer";
 import stianIcon from "../img/stian.png";
@@ -63,7 +60,7 @@ const MODULES = [
     id: "quizarena",
     icon: Trophy,
     title: "Jeopardy",
-    description: "Lag og spill quiz — kategorier og poeng.",
+    description: "Lag og spill quiz med kategorier og poeng.",
   },
   {
     id: "timer",
@@ -88,7 +85,7 @@ const MODULES = [
     icon: Puzzle,
     image: stianIcon,
     title: "Stians game",
-    description: "Bokstav, kategorier og poeng — lagspill i runder.",
+    description: "Bokstav, kategorier og poeng. Lagspill i runder.",
     accent: "secondary",
   },
   {
@@ -101,13 +98,13 @@ const MODULES = [
     id: "gjette",
     icon: Grid3x3,
     title: "GjettE",
-    description: "Gjett dagens ord — bokmål, nynorsk eller engelsk.",
+    description: "Gjett dagens ord på bokmål, nynorsk eller engelsk.",
   },
   {
     id: "tofakta",
     icon: Drama,
     title: "2+1 fake",
-    description: "To sanne påstander og én løgn — la klassen gjette.",
+    description: "To sanne påstander og én løgn. La klassen gjette.",
   },
   {
     id: "bomb",
@@ -119,37 +116,37 @@ const MODULES = [
     id: "hangman",
     icon: Skull,
     title: "Hangman",
-    description: "Klassisk hangman — tilfeldig ord eller gamehost-modus.",
+    description: "Klassisk hangman med tilfeldig ord eller et ord du velger.",
   },
   {
     id: "adjektivfortelling",
     icon: Feather,
     title: "Ordklassefortelling",
-    description: "Fyll inn adjektiv, substantiv og verb — les historien sammen etterpå.",
+    description: "Fyll inn adjektiv, substantiv og verb, og les historien sammen etterpå.",
   },
   {
     id: "gangemester",
     icon: Sigma,
     title: "Gangemester",
-    description: "Øv på gangetabellen mot klokka — streak og poeng.",
+    description: "Øv på gangetabellen mot klokka og samle poeng.",
   },
   {
     id: "noisemeter",
     icon: Volume2,
     title: "Støymeter",
-    description: "Lag-konkurranse i å lage mest mulig lyd — nedtelling og resultattavle.",
+    description: "Lag-konkurranse i å lage mest mulig lyd.",
   },
   {
     id: "mafia",
     icon: VenetianMask,
     title: "Mafia",
-    description: "Klassisk gruppespill — led natten, diskuter og avslør mafiaen.",
+    description: "Klassisk gruppespill. Led natten, diskuter og avslør mafiaen.",
   },
   {
     id: "byebye",
     icon: PartyPopper,
     title: "Byebye!",
-    description: "Trekk hvem som kan rydde og gå hjem — farger, bursdag, bokstaver eller navn.",
+    description: "Trekk hvem som kan rydde og gå hjem: farger, bursdag, bokstaver eller navn.",
   },
   {
     id: "oktplan",
@@ -167,7 +164,7 @@ const MODULES = [
     id: "dilemma",
     icon: GitFork,
     title: "Dilemma",
-    description: "Opprett og kjør økter med visuelle dilemmaer — hjørnevalg og standpunkter.",
+    description: "Opprett og kjør økter med visuelle dilemmaer, hjørnevalg og standpunkter.",
   },
   {
     id: "notater",
@@ -177,7 +174,7 @@ const MODULES = [
   },
   {
     id: "ordskytankekart",
-    icon: GitFork,
+    icon: Network,
     title: "Tankekart",
     description: "Visuelt tankekart og interaktiv tavle for klasserommet.",
   },
@@ -220,11 +217,18 @@ function Dashboard() {
   const deleteCategory = useAppStore((s) => s.deleteCategory);
   const moveCategory = useAppStore((s) => s.moveCategory);
   const moveModuleToCategory = useAppStore((s) => s.moveModuleToCategory);
-  const reorderModulesInCategory = useAppStore(
-    (s) => s.reorderModulesInCategory
-  );
+  const reorderModulesInCategory = useAppStore((s) => s.reorderModulesInCategory);
 
   const { categories, hidden, rawCategories } = resolveDashboard(dashboard);
+
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLowerCase();
+  const matches = term
+    ? categories
+        .flatMap((c) => c.modules)
+        .concat(hidden)
+        .filter((m) => `${m.title} ${m.description}`.toLowerCase().includes(term))
+    : null;
 
   const [collapsedCategories, setCollapsedCategories] = useState({});
   const [editingCategoryId, setEditingCategoryId] = useState(null);
@@ -232,9 +236,7 @@ function Dashboard() {
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } })
-  );
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   function toggleCollapse(catId) {
     setCollapsedCategories((prev) => ({
@@ -270,26 +272,21 @@ function Dashboard() {
     if (hidden.some((m) => m.id === activeId)) {
       sourceCatId = "hidden";
     } else {
-      const cat = categories.find((c) =>
-        c.modules.some((m) => m.id === activeId)
-      );
+      const cat = categories.find((c) => c.modules.some((m) => m.id === activeId));
       if (cat) sourceCatId = cat.id;
     }
 
     if (!sourceCatId) return;
 
     let targetCatId = null;
-    if (
-      overId === "hidden-drawer" ||
-      hidden.some((m) => m.id === overId)
-    ) {
+    if (overId === "hidden-drawer" || hidden.some((m) => m.id === overId)) {
       targetCatId = "hidden";
     } else {
       const targetCat = categories.find(
         (c) =>
           c.id === overId ||
           `cat-container-${c.id}` === overId ||
-          c.modules.some((m) => m.id === overId)
+          c.modules.some((m) => m.id === overId),
       );
       if (targetCat) targetCatId = targetCat.id;
     }
@@ -310,10 +307,7 @@ function Dashboard() {
         const oldIndex = moduleIds.indexOf(activeId);
         const newIndex = moduleIds.indexOf(overId);
         if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
-          reorderModulesInCategory(
-            sourceCatId,
-            arrayMove(moduleIds, oldIndex, newIndex)
-          );
+          reorderModulesInCategory(sourceCatId, arrayMove(moduleIds, oldIndex, newIndex));
         }
       }
     } else {
@@ -327,110 +321,119 @@ function Dashboard() {
   }));
 
   return (
-    <div className="w-full">
-      {/* Top action bar */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          {isCreatingCategory ? (
-            <form
-              onSubmit={handleAddCategorySubmit}
-              className="flex items-center gap-2"
-            >
-              <input
-                type="text"
-                autoFocus
-                placeholder="Kategorinavn..."
-                value={newCategoryName}
-                onChange={(e) => setNewCategoryName(e.target.value)}
-                className="rounded-xl border-2 border-primary/40 bg-surface px-4 py-2 font-heading font-semibold text-ink focus:border-primary focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-primary bg-primary px-4 py-2 font-heading font-semibold text-white shadow-clay transition-all hover:bg-primary-hover"
-              >
-                Lagre
+    <div className="mx-auto w-full max-w-[240rem]">
+      <div className="mb-6 flex flex-wrap items-center gap-3">
+        <label className="input input-lg w-full max-w-md">
+          <Search className="size-5 text-ink-muted" aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && matches?.length > 0) setActiveModule(matches[0].id);
+            }}
+            placeholder="Søk etter modul"
+            aria-label="Søk etter modul"
+          />
+        </label>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {isEditMode &&
+            (isCreatingCategory ? (
+              <form onSubmit={handleAddCategorySubmit} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Navn på kategori"
+                  aria-label="Navn på kategori"
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  className="input"
+                />
+                <button type="submit" className="btn btn-primary">
+                  Lagre
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsCreatingCategory(false);
+                    setNewCategoryName("");
+                  }}
+                  className="btn btn-ghost"
+                >
+                  Avbryt
+                </button>
+              </form>
+            ) : (
+              <button type="button" onClick={() => setIsCreatingCategory(true)} className="btn">
+                <FolderPlus className="size-5" aria-hidden="true" />
+                Ny kategori
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsCreatingCategory(false);
-                  setNewCategoryName("");
-                }}
-                className="cursor-pointer rounded-xl border-2 border-ink/10 bg-surface px-3 py-2 font-heading font-semibold text-ink/70 hover:bg-ink/5"
-              >
-                Avbryt
-              </button>
-            </form>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIsCreatingCategory(true)}
-              className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl2 border-2 border-primary/30 bg-primary/5 px-5 py-2.5 font-heading font-semibold text-primary shadow-sm transition-all hover:border-primary hover:bg-primary/10 active:scale-95 focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <FolderPlus size={20} aria-hidden="true" />
-              Opprett ny kategori
-            </button>
-          )}
+            ))}
+          <button
+            type="button"
+            onClick={toggleEditMode}
+            className={`btn ${isEditMode ? "btn-primary" : ""}`}
+          >
+            {isEditMode ? (
+              <Check className="size-5" aria-hidden="true" />
+            ) : (
+              <Pencil className="size-5" aria-hidden="true" />
+            )}
+            {isEditMode ? "Ferdig" : "Tilpass"}
+          </button>
         </div>
-
-        <button
-          type="button"
-          onClick={toggleEditMode}
-          className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl2 border-2 border-border-subtle bg-surface px-5 py-2.5 font-heading font-semibold text-ink shadow-clay transition-colors hover:border-primary/50 active:scale-95 focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          {isEditMode ? (
-            <>
-              <Check size={18} aria-hidden="true" />
-              Ferdig
-            </>
-          ) : (
-            <>
-              <Pencil size={18} aria-hidden="true" />
-              Rediger moduler
-            </>
-          )}
-        </button>
       </div>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={handleDragEnd}
-      >
-        <div className="space-y-8">
-          {categories.map((cat, index) => (
-            <DashboardDrawer
-              key={cat.id}
-              cat={cat}
-              index={index}
-              totalCategories={categories.length}
-              isCollapsed={collapsedCategories[cat.id]}
-              isEditingThisCat={editingCategoryId === cat.id}
-              editingName={editingName}
-              setEditingName={setEditingName}
-              setEditingCategoryId={setEditingCategoryId}
-              onToggleCollapse={toggleCollapse}
-              onRenameSubmit={handleRenameSubmit}
-              onMoveCategory={moveCategory}
-              onDeleteCategory={deleteCategory}
-              isEditMode={isEditMode}
-              setActiveModule={setActiveModule}
-              hideModule={hideModule}
-              moveModuleToCategory={moveModuleToCategory}
-              categoryOptions={categoryOptions}
-            />
+      {matches && (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-3">
+          {matches.map((m) => (
+            <ModuleCard key={m.id} {...m} onClick={() => setActiveModule(m.id)} />
           ))}
+          {matches.length === 0 && (
+            <p className="text-lg text-ink-muted">Ingen moduler passer til «{query}».</p>
+          )}
         </div>
-      </DndContext>
+      )}
 
-      {/* Hidden modules drawer at the bottom */}
-      <div id="hidden-drawer">
-        <ModuleDrawer
-          modules={hidden}
-          categories={categoryOptions}
-          onRestore={(id, targetCatId) => showModule(id, targetCatId)}
-        />
-      </div>
+      {!matches && (
+        <>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <div className="grid gap-8 @min-[150rem]:grid-cols-3">
+              {categories.map((cat, index) => (
+                <DashboardDrawer
+                  key={cat.id}
+                  cat={cat}
+                  index={index}
+                  totalCategories={categories.length}
+                  isCollapsed={collapsedCategories[cat.id]}
+                  isEditingThisCat={editingCategoryId === cat.id}
+                  editingName={editingName}
+                  setEditingName={setEditingName}
+                  setEditingCategoryId={setEditingCategoryId}
+                  onToggleCollapse={toggleCollapse}
+                  onRenameSubmit={handleRenameSubmit}
+                  onMoveCategory={moveCategory}
+                  onDeleteCategory={deleteCategory}
+                  isEditMode={isEditMode}
+                  setActiveModule={setActiveModule}
+                  hideModule={hideModule}
+                  moveModuleToCategory={moveModuleToCategory}
+                  categoryOptions={categoryOptions}
+                />
+              ))}
+            </div>
+          </DndContext>
+
+          {/* Hidden modules drawer at the bottom */}
+          <div id="hidden-drawer">
+            <ModuleDrawer modules={hidden} onRestore={showModule} />
+          </div>
+        </>
+      )}
     </div>
   );
 }

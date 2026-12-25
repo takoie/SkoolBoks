@@ -2,23 +2,8 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { tauriStorage } from "../../../store/tauriStorage";
 
-const DEFAULT_SESSION_ID = "default-session";
 const COLOR_KEYS = ["sky", "emerald", "amber", "violet", "rose", "teal", "fuchsia", "primary"];
 const DEFAULT_CATEGORIES = ["Naturfag", "Norsk", "Samfunnsfag", "Engelsk", "Kroppsøving", "Matematikk", "Generelt"];
-
-const createBlankSession = (title = "Nytt tankekart", category = "Generelt") => ({
-  id: `session-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-  title: title,
-  createdAt: new Date().toISOString(),
-  updatedAt: new Date().toISOString(),
-  category: category,
-  layoutMode: "free",
-  viewState: { zoom: 1, panX: 0, panY: 0 },
-  canvasTheme: "light",
-  tagColors: {},
-  nodes: [],
-  connections: [],
-});
 
 export const useOrdskyStore = create(
   persist(
@@ -56,7 +41,7 @@ export const useOrdskyStore = create(
       },
 
       // Tag & Theme management per session
-      setNodeTag: (nodeId, tag) => {
+      setNodeTags: (nodeIds, tag) => {
         get().pushHistory();
         const { activeSessionId, sessions } = get();
         set({
@@ -64,7 +49,7 @@ export const useOrdskyStore = create(
             s.id === activeSessionId
               ? {
                   ...s,
-                  nodes: s.nodes.map((n) => (n.id === nodeId ? { ...n, tag } : n)),
+                  nodes: s.nodes.map((n) => (nodeIds.includes(n.id) ? { ...n, tag } : n)),
                   updatedAt: new Date().toISOString(),
                 }
               : s
@@ -131,7 +116,7 @@ export const useOrdskyStore = create(
         set({
           sessions: sessions.map((s) =>
             s.id === activeSessionId
-              ? { ...previousSnapshot, updatedAt: new Date().toISOString() }
+              ? { ...previousSnapshot, viewState: s.viewState, updatedAt: new Date().toISOString() }
               : s
           ),
           historyStack: historyStack.slice(0, -1),
@@ -152,7 +137,7 @@ export const useOrdskyStore = create(
         set({
           sessions: sessions.map((s) =>
             s.id === activeSessionId
-              ? { ...nextSnapshot, updatedAt: new Date().toISOString() }
+              ? { ...nextSnapshot, viewState: s.viewState, updatedAt: new Date().toISOString() }
               : s
           ),
           historyStack: [...historyStack, currentSnapshot],
@@ -165,7 +150,7 @@ export const useOrdskyStore = create(
         return sessions.find((s) => s.id === activeSessionId) || sessions[0];
       },
 
-      createSession: (title = "Nytt tankekart", category = "Naturfag") => {
+      createSession: (title = "Nytt tankekart", category = "Generelt", initialNodes = null) => {
         const newId = `session-${Date.now()}`;
         const newSession = {
           id: newId,
@@ -177,7 +162,7 @@ export const useOrdskyStore = create(
           canvasTheme: "light",
           tagColors: {},
           viewState: { zoom: 1, panX: 0, panY: 0 },
-          nodes: [
+          nodes: initialNodes ?? [
             {
               id: `node-root-${Date.now()}`,
               text: title,
@@ -213,14 +198,10 @@ export const useOrdskyStore = create(
         });
       },
 
-      updateSessionTitle: (title) => {
-        get().pushHistory();
-        const { activeSessionId } = get();
+      updateSessionDetails: (id, updates) => {
         set((state) => ({
           sessions: state.sessions.map((s) =>
-            s.id === activeSessionId
-              ? { ...s, title, updatedAt: new Date().toISOString() }
-              : s
+            s.id === id ? { ...s, ...updates, updatedAt: new Date().toISOString() } : s
           ),
         }));
       },
@@ -323,40 +304,52 @@ export const useOrdskyStore = create(
         });
       },
 
-      updateNodeWithHistory: (id, updates) => {
-        get().pushHistory();
-        get().updateNode(id, updates);
-      },
-
-      deleteNode: (id) => {
-        get().pushHistory();
-        const { activeSessionId, sessions, selectedNodeIds } = get();
+      // No history here: the drag stores one step when it starts.
+      moveNodes: (positions) => {
+        const { activeSessionId, sessions } = get();
         set({
           sessions: sessions.map((s) =>
             s.id === activeSessionId
               ? {
                   ...s,
-                  nodes: s.nodes.filter((n) => n.id !== id),
+                  nodes: s.nodes.map((n) => (positions[n.id] ? { ...n, ...positions[n.id] } : n)),
+                  updatedAt: new Date().toISOString(),
+                }
+              : s
+          ),
+        });
+      },
+
+      updateNodeWithHistory: (id, updates) => {
+        get().pushHistory();
+        get().updateNode(id, updates);
+      },
+
+      deleteNodes: (ids) => {
+        get().pushHistory();
+        const { activeSessionId, sessions } = get();
+        set({
+          sessions: sessions.map((s) =>
+            s.id === activeSessionId
+              ? {
+                  ...s,
+                  nodes: s.nodes.filter((n) => !ids.includes(n.id)),
                   connections: s.connections.filter(
-                    (c) => c.fromNodeId !== id && c.toNodeId !== id
+                    (c) => !ids.includes(c.fromNodeId) && !ids.includes(c.toNodeId)
                   ),
                   updatedAt: new Date().toISOString(),
                 }
               : s
           ),
-          selectedNodeIds: selectedNodeIds.filter((nodeId) => nodeId !== id),
+          selectedNodeIds: [],
+          connectingFromId: null,
         });
       },
 
       deleteSelected: () => {
         const { selectedNodeIds, selectedConnectionId } = get();
-        if (selectedNodeIds.length > 0) {
-          get().pushHistory();
-          selectedNodeIds.forEach((id) => get().deleteNode(id));
-          set({ selectedNodeIds: [] });
-        } else if (selectedConnectionId) {
-          get().deleteConnection(selectedConnectionId);
-        }
+        if (selectedNodeIds.length > 0) get().deleteNodes(selectedNodeIds);
+        else if (selectedConnectionId) get().deleteConnection(selectedConnectionId);
       },
 
       addChildNode: (parentId) => {
@@ -516,7 +509,7 @@ export const useOrdskyStore = create(
       setSelectedConnectionId: (id) => set({ selectedConnectionId: id, selectedNodeIds: [] }),
       clearSelection: () => set({ selectedNodeIds: [], selectedConnectionId: null }),
 
-      importNodesAndLayout: (newNodes, layoutMode = "cloud", connections = []) => {
+      importNodes: (newNodes, layoutMode, replaceExisting) => {
         get().pushHistory();
         const { activeSessionId, sessions } = get();
         set({
@@ -524,8 +517,8 @@ export const useOrdskyStore = create(
             s.id === activeSessionId
               ? {
                   ...s,
-                  nodes: newNodes,
-                  connections,
+                  nodes: replaceExisting ? newNodes : [...s.nodes, ...newNodes],
+                  connections: replaceExisting ? [] : s.connections,
                   layoutMode,
                   updatedAt: new Date().toISOString(),
                 }

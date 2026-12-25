@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import ModulePage from "../../components/ui/ModulePage";
 import { parseSlots, WORD_TYPES } from "../../lib/adjectiveStory";
 
 const LABEL_BY_TYPE = Object.fromEntries(WORD_TYPES.map((w) => [w.type, w.label]));
@@ -28,40 +29,44 @@ function CollectView({ story, onBack, onComplete }) {
   }
 
   return (
-    <div className="relative mx-auto flex min-h-[70vh] w-full max-w-3xl flex-col items-center justify-center gap-8 text-center">
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label="Tilbake til redigering"
-        className="absolute left-0 top-0 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-      >
-        <ArrowLeft size={22} aria-hidden="true" />
-      </button>
-
-      <p className="font-heading text-xl font-semibold text-ink/50">
-        {slotIndex + 1} av {slots.length}
-      </p>
-
-      <h2 className="font-heading text-6xl font-bold text-primary">
+    <ModulePage
+      title={story.title}
+      onBack={onBack}
+      backLabel="Tilbake til redigering"
+      width="full"
+      fill
+      actions={
+        <span className="text-2xl text-ink-muted">
+          {slotIndex + 1} av {slots.length}
+        </span>
+      }
+      className="items-center justify-center gap-[5cqh] text-center"
+    >
+      <h2 className="text-[min(14cqw,28cqh)] leading-none font-extrabold text-primary">
         {LABEL_BY_TYPE[slot.type]}
       </h2>
-
-      <form onSubmit={handleConfirm} className="flex w-full flex-col items-center gap-4">
+      <form
+        onSubmit={handleConfirm}
+        className="flex w-full max-w-[min(90cqw,130cqh)] flex-wrap items-center justify-center gap-4"
+      >
         <input
           autoFocus
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="w-full rounded-xl2 border-4 border-ink/10 bg-surface px-6 py-5 text-center font-body text-3xl text-ink outline-none transition-colors focus:border-primary/40"
+          aria-label={LABEL_BY_TYPE[slot.type]}
+          autoComplete="off"
+          className="input h-[min(16cqw,16cqh)] min-w-60 flex-1 text-center text-[min(7cqw,8cqh)] font-semibold"
         />
         <button
           type="submit"
           disabled={!value.trim()}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-8 py-3 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+          className="btn h-[min(16cqw,16cqh)] btn-xl btn-primary"
         >
-          {isLast ? "Fullfør" : "Neste →"}
+          {isLast ? "Les historien" : "Neste"}
+          <ChevronRight className="size-7" aria-hidden="true" />
         </button>
       </form>
-    </div>
+    </ModulePage>
   );
 }
 

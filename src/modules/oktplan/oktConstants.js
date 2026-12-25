@@ -18,12 +18,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Lese",
     icon: BookOpen,
     description: "Stillelesing eller høytlesing i bok/tekst",
-    color: "#3b82f6",
-    bgClass: "bg-blue-500",
-    lightBg: "bg-blue-500/10",
-    borderClass: "border-blue-500/30",
-    textClass: "text-blue-500",
-    accentColor: "blue",
+    accent: "sky",
   },
   {
     id: "skrive",
@@ -31,12 +26,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Skrive",
     icon: Pencil,
     description: "Skrivearbeid i bok, arbeidsark eller digitalt",
-    color: "#ec4899",
-    bgClass: "bg-pink-500",
-    lightBg: "bg-pink-500/10",
-    borderClass: "border-pink-500/30",
-    textClass: "text-pink-500",
-    accentColor: "pink",
+    accent: "fuchsia",
   },
   {
     id: "prate",
@@ -44,12 +34,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Prate / Diskutere",
     icon: MessageSquare,
     description: "Parsamtale, diskusjon eller felles drøfting",
-    color: "#8b5cf6",
-    bgClass: "bg-purple-500",
-    lightBg: "bg-purple-500/10",
-    borderClass: "border-purple-500/30",
-    textClass: "text-purple-500",
-    accentColor: "purple",
+    accent: "violet",
   },
   {
     id: "lytte",
@@ -57,12 +42,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Lytte",
     icon: Headphones,
     description: "Lytte til lydbok, opptak eller musikkinstruksjon",
-    color: "#06b6d4",
-    bgClass: "bg-cyan-500",
-    lightBg: "bg-cyan-500/10",
-    borderClass: "border-cyan-500/30",
-    textClass: "text-cyan-500",
-    accentColor: "cyan",
+    accent: "teal",
   },
   {
     id: "pc",
@@ -70,12 +50,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Egenarbeid PC",
     icon: Laptop,
     description: "Individuelt arbeid på digital enhet",
-    color: "#6366f1",
-    bgClass: "bg-indigo-500",
-    lightBg: "bg-indigo-500/10",
-    borderClass: "border-indigo-500/30",
-    textClass: "text-indigo-500",
-    accentColor: "indigo",
+    accent: "primary",
   },
   {
     id: "gruppe",
@@ -83,12 +58,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Gruppearbeid",
     icon: Users,
     description: "Samarbeid i grupper eller par",
-    color: "#10b981",
-    bgClass: "bg-emerald-500",
-    lightBg: "bg-emerald-500/10",
-    borderClass: "border-emerald-500/30",
-    textClass: "text-emerald-500",
-    accentColor: "emerald",
+    accent: "green",
   },
   {
     id: "plenum",
@@ -96,12 +66,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Plenum",
     icon: Presentation,
     description: "Felles gjennomgang eller faglærerpresentasjon",
-    color: "#f59e0b",
-    bgClass: "bg-amber-500",
-    lightBg: "bg-amber-500/10",
-    borderClass: "border-amber-500/30",
-    textClass: "text-amber-500",
-    accentColor: "amber",
+    accent: "gold",
   },
   {
     id: "pause",
@@ -109,12 +74,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Pause",
     icon: Coffee,
     description: "Bevegelsespause, avspenning eller lufting",
-    color: "#14b8a6",
-    bgClass: "bg-teal-500",
-    lightBg: "bg-teal-500/10",
-    borderClass: "border-teal-500/30",
-    textClass: "text-teal-500",
-    accentColor: "teal",
+    accent: "lime",
   },
   {
     id: "tenke",
@@ -122,12 +82,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Tenke / Egentid",
     icon: Lightbulb,
     description: "Egentid, refleksjon eller oppsummering",
-    color: "#eab308",
-    bgClass: "bg-yellow-500",
-    lightBg: "bg-yellow-500/10",
-    borderClass: "border-yellow-500/30",
-    textClass: "text-yellow-500",
-    accentColor: "yellow",
+    accent: "peach",
   },
   {
     id: "annet",
@@ -135,12 +90,7 @@ export const CLASSROOM_ACTIVITIES = [
     shortName: "Egen aktivitet",
     icon: Sparkles,
     description: "Legg til din helt egen egendefinerte klasseromsaktivitet",
-    color: "#e11d48",
-    bgClass: "bg-rose-500",
-    lightBg: "bg-rose-500/10",
-    borderClass: "border-rose-500/30",
-    textClass: "text-rose-500",
-    accentColor: "rose",
+    accent: "coral",
   },
 ];
 
@@ -188,3 +138,28 @@ export const PRESET_SESSIONS = [
     ],
   },
 ];
+
+export function getIntervalSeconds(interval) {
+  return (Number(interval?.minutes) || 0) * 60 + (Number(interval?.seconds) || 0);
+}
+
+export function getTotalSeconds(intervals = []) {
+  return intervals.reduce((sum, interval) => sum + getIntervalSeconds(interval), 0);
+}
+
+export function formatDuration(totalSeconds) {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  if (mins === 0) return `${secs} sek`;
+  if (secs === 0) return `${mins} min`;
+  return `${mins} min ${secs} sek`;
+}
+
+export function copySession(session) {
+  return {
+    ...JSON.parse(JSON.stringify(session)),
+    id: crypto.randomUUID(),
+    title: `${session.title} (kopi)`,
+    createdAt: new Date().toISOString(),
+  };
+}

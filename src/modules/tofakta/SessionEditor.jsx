@@ -1,6 +1,7 @@
-import { ArrowLeft, Plus, Play } from "lucide-react";
+import { Plus, Play } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { deleteStatementImage, isRoundComplete } from "../../lib/tofakta";
+import ModulePage from "../../components/ui/ModulePage";
 import RoundEditor from "./RoundEditor";
 
 function SessionEditor({ sessionId, onBack, onPresent }) {
@@ -18,44 +19,45 @@ function SessionEditor({ sessionId, onBack, onPresent }) {
 
   function handleDeleteRound(round) {
     if (session.rounds.length <= 1) return;
+    const hasContent = round.statements.some((s) => s.text.trim() || s.imagePath);
+    if (hasContent && !window.confirm("Er du sikker på at du vil slette runden?")) return;
     deleteTofaktaRound(sessionId, round.id);
     round.statements.forEach((s) => deleteStatementImage(s.imagePath));
   }
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Tilbake til opplegg-listen"
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-        >
-          <ArrowLeft size={22} aria-hidden="true" />
-        </button>
-        <input
-          value={session.title}
-          onChange={(e) => renameTofaktaSession(sessionId, e.target.value)}
-          className="min-w-0 flex-1 rounded-xl2 border-2 border-transparent bg-transparent px-2 py-1 font-heading text-2xl font-semibold text-ink outline-none transition-colors focus:border-primary/40 focus:bg-surface"
-        />
+    <ModulePage
+      title="Rediger opplegg"
+      onBack={onBack}
+      backLabel="Tilbake til oppleggene"
+      actions={
         <button
           type="button"
           onClick={onPresent}
           disabled={!canPresent}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-5 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+          className="btn btn-primary"
         >
-          <Play size={20} aria-hidden="true" />
+          <Play className="size-5 fill-current" aria-hidden="true" />
           Presenter
         </button>
+      }
+      className="gap-5"
+    >
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <label className="w-full max-w-2xl">
+          <span className="mb-1 block font-semibold">Tittel</span>
+          <input
+            value={session.title}
+            onChange={(e) => renameTofaktaSession(sessionId, e.target.value)}
+            className="input input-lg w-full font-bold"
+          />
+        </label>
+        {!canPresent && (
+          <p className="pb-3 text-ink-muted">Fyll ut alle påstandene før du kan presentere.</p>
+        )}
       </div>
 
-      {!canPresent && (
-        <p className="mb-4 text-base text-ink/60">
-          Fyll ut alle tre påstander i hver runde for å kunne presentere.
-        </p>
-      )}
-
-      <div className="flex flex-col gap-6">
+      <div className="grid gap-5 @min-[130rem]:grid-cols-2">
         {session.rounds.map((round, i) => (
           <RoundEditor
             key={round.id}
@@ -75,12 +77,12 @@ function SessionEditor({ sessionId, onBack, onPresent }) {
       <button
         type="button"
         onClick={() => addTofaktaRound(sessionId)}
-        className="mt-6 flex min-h-touch w-full cursor-pointer items-center justify-center gap-2 rounded-xl2 border-2 border-dashed border-ink/20 px-5 py-4 font-heading font-semibold text-ink/60 transition-colors hover:border-primary/40 hover:text-ink"
+        className="btn w-full border-dashed btn-outline btn-lg"
       >
-        <Plus size={20} aria-hidden="true" />
+        <Plus className="size-5" aria-hidden="true" />
         Ny runde
       </button>
-    </div>
+    </ModulePage>
   );
 }
 

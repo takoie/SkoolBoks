@@ -7,11 +7,14 @@ import { PRESET_SESSIONS } from "./oktConstants";
 
 export default function OktplanArena() {
   const [viewMode, setViewMode] = useState("overview"); // 'overview' | 'builder' | 'runner'
+  const [runnerOrigin, setRunnerOrigin] = useState("overview");
+  const [sessionId, setSessionId] = useState(null);
   const [title, setTitle] = useState(PRESET_SESSIONS[0].title);
   const [intervals, setIntervals] = useState(PRESET_SESSIONS[0].intervals);
-  const [isPresetsOpen, setIsPresetsOpen] = useState(false);
+  const [presetsTab, setPresetsTab] = useState(null); // null | 'load' | 'save'
 
   function handleCreateNewSession() {
+    setSessionId(null);
     setTitle("Ny økt");
     setIntervals([
       {
@@ -25,36 +28,43 @@ export default function OktplanArena() {
     setViewMode("builder");
   }
 
-  function handleSelectSessionToEdit(session) {
+  function loadSession(session) {
+    setSessionId(session.id);
     setTitle(session.title || "Ny økt");
     setIntervals(JSON.parse(JSON.stringify(session.intervals || [])));
-    setViewMode("builder");
   }
 
-  function handleSelectSessionToRun(session) {
-    setTitle(session.title || "Ny økt");
-    setIntervals(JSON.parse(JSON.stringify(session.intervals || [])));
+  function openRunner(origin) {
+    setRunnerOrigin(origin);
     setViewMode("runner");
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 pb-12">
+    <>
       {viewMode === "overview" && (
         <OktOverview
           onCreateNewSession={handleCreateNewSession}
-          onSelectSessionToEdit={handleSelectSessionToEdit}
-          onSelectSessionToRun={handleSelectSessionToRun}
+          onSelectSessionToEdit={(session) => {
+            loadSession(session);
+            setViewMode("builder");
+          }}
+          onSelectSessionToRun={(session) => {
+            loadSession(session);
+            openRunner("overview");
+          }}
         />
       )}
 
       {viewMode === "builder" && (
         <OktBuilder
+          sessionId={sessionId}
           title={title}
           setTitle={setTitle}
           intervals={intervals}
           setIntervals={setIntervals}
-          onStartRun={() => setViewMode("runner")}
-          onOpenPresets={() => setIsPresetsOpen(true)}
+          onStartRun={() => openRunner("builder")}
+          onOpenPresets={() => setPresetsTab("load")}
+          onSaveAsNew={() => setPresetsTab("save")}
           onBackToOverview={() => setViewMode("overview")}
         />
       )}
@@ -63,20 +73,20 @@ export default function OktplanArena() {
         <OktRunner
           title={title}
           intervals={intervals}
-          onBackToBuilder={() => setViewMode("builder")}
+          onBack={() => setViewMode(runnerOrigin)}
+          onEdit={() => setViewMode("builder")}
         />
       )}
 
-      <OktPresetsModal
-        isOpen={isPresetsOpen}
-        onClose={() => setIsPresetsOpen(false)}
-        currentIntervals={intervals}
-        currentTitle={title}
-        onLoadSession={(session) => {
-          setTitle(session.title || "Ny økt");
-          setIntervals(JSON.parse(JSON.stringify(session.intervals || [])));
-        }}
-      />
-    </div>
+      {presetsTab && (
+        <OktPresetsModal
+          initialTab={presetsTab}
+          onClose={() => setPresetsTab(null)}
+          currentIntervals={intervals}
+          currentTitle={title}
+          onLoadSession={loadSession}
+        />
+      )}
+    </>
   );
 }

@@ -1,16 +1,4 @@
-// Color presets palette for nodes matching SkoolBox theme
-export const NODE_COLORS = {
-  primary: { bg: "bg-primary text-white border-primary-dark", stroke: "#4f46e5" },
-  sky: { bg: "bg-sky-500 text-white border-sky-600", stroke: "#0284c7" },
-  emerald: { bg: "bg-emerald-500 text-white border-emerald-600", stroke: "#059669" },
-  amber: { bg: "bg-amber-400 text-slate-900 border-amber-500", stroke: "#d97706" },
-  violet: { bg: "bg-violet-500 text-white border-violet-600", stroke: "#7c3aed" },
-  rose: { bg: "bg-rose-500 text-white border-rose-600", stroke: "#e11d48" },
-  teal: { bg: "bg-teal-500 text-white border-teal-600", stroke: "#0d9488" },
-  fuchsia: { bg: "bg-fuchsia-500 text-white border-fuchsia-600", stroke: "#c026d3" },
-  dark: { bg: "bg-slate-800 text-white border-slate-900", stroke: "#334155" },
-  light: { bg: "bg-white text-slate-800 border-slate-300 shadow-sm", stroke: "#94a3b8" },
-};
+import { getNodeSize } from "./geometry";
 
 const COLOR_KEYS = ["primary", "sky", "emerald", "amber", "violet", "rose", "teal", "fuchsia"];
 
@@ -154,7 +142,7 @@ export function layoutGrid(nodes) {
   if (!nodes || nodes.length === 0) return [];
 
   const cols = Math.ceil(Math.sqrt(nodes.length));
-  const spacingX = 220;
+  const spacingX = Math.max(220, ...nodes.map((n) => getNodeSize(n).width + 40));
   const spacingY = 110;
 
   const startX = -((cols - 1) * spacingX) / 2;

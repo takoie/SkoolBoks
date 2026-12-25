@@ -1,9 +1,6 @@
-import { useState, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
-import { Info, ShieldCheck, X, Settings, Lock } from "lucide-react";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { useAppStore } from "../store/useAppStore";
-
+import { useState } from "react";
+import { Info } from "lucide-react";
+import Modal from "./ui/Modal";
 import AboutTabInfo from "./about/AboutTabInfo";
 import AboutTabSettings from "./about/AboutTabSettings";
 import AboutTabPrivacy from "./about/AboutTabPrivacy";
@@ -78,6 +75,12 @@ const LICENSES = [
         license: "MIT",
         description: "Utility-first CSS-rammeverk for styling.",
       },
+      {
+        name: "daisyUI",
+        version: "^5",
+        license: "MIT",
+        description: "Komponentbibliotek for knapper, kort, dialoger og fargetemaer.",
+      },
     ],
   },
   {
@@ -99,190 +102,44 @@ const LICENSES = [
   },
 ];
 
+const TABS = [
+  { id: "about", label: "Om programmet" },
+  { id: "settings", label: "Innstillinger" },
+  { id: "privacy", label: "Personvern" },
+  { id: "licenses", label: "Lisenser" },
+];
+
 export default function AboutModal({ onClose }) {
   const [activeTab, setActiveTab] = useState("about");
-  const modalRef = useRef(null);
 
-  useEffect(() => {
-    const previousActiveElement = document.activeElement;
-
-    const focusableElements = modalRef.current?.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-    );
-    if (focusableElements && focusableElements.length > 0) {
-      focusableElements[0].focus();
-    }
-
-    function handleKeyDown(e) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-        return;
-      }
-
-      if (e.key === "Tab" && modalRef.current) {
-        const elements = Array.from(
-          modalRef.current.querySelectorAll(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-          )
-        );
-        if (elements.length === 0) return;
-
-        const firstElement = elements[0];
-        const lastElement = elements[elements.length - 1];
-
-        if (e.shiftKey) {
-          if (document.activeElement === firstElement) {
-            e.preventDefault();
-            lastElement.focus();
-          }
-        } else {
-          if (document.activeElement === lastElement) {
-            e.preventDefault();
-            firstElement.focus();
-          }
-        }
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("keydown", handleKeyDown);
-      previousActiveElement?.focus?.();
-    };
-  }, [onClose]);
-
-  const securitySettings = useAppStore((s) => s.securitySettings);
-  const enablePinCode = useAppStore((s) => s.enablePinCode);
-  const disablePinCode = useAppStore((s) => s.disablePinCode);
-  const lockApp = useAppStore((s) => s.lockApp);
-
-  const [pinInput, setPinInput] = useState("");
-  const [pinFeedback, setPinFeedback] = useState("");
-
-  const handleOpenLink = async (url) => {
-    try {
-      await openUrl(url);
-    } catch {
-      window.open(url, "_blank", "noopener,noreferrer");
-    }
-  };
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in"
-      onClick={onClose}
+  return (
+    <Modal
+      title="Om SkoolBoks"
+      icon={Info}
+      onClose={onClose}
+      size="lg"
+      className="h-[42rem]"
     >
-      <div
-        ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="about-modal-title"
-        className="relative flex h-[90vh] max-h-[700px] w-full max-w-4xl flex-col rounded-xl2 bg-surface p-6 sm:p-8 shadow-clay animate-modal-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Close Button */}
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-4 top-4 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-primary/10 hover:text-primary active:scale-95 focus-visible:ring-2 focus-visible:ring-primary"
-          aria-label="Lukk"
-        >
-          <X size={22} aria-hidden="true" />
-        </button>
-
-        {/* Modal Header */}
-        <div className="mb-6 flex shrink-0 flex-col gap-4 border-b border-border-subtle pb-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-              <Info size={24} aria-hidden="true" />
-            </div>
-            <div>
-              <h2 id="about-modal-title" className="font-heading text-2xl font-bold text-ink">
-                Om SkoolBoks
-              </h2>
-              <p className="font-body text-sm font-medium text-ink-muted">Versjon 0.5.0</p>
-            </div>
-          </div>
-
-          {/* Navigation Tabs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-xl bg-canvas p-1.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab("about")}
-              className={`flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 font-heading text-sm sm:text-base font-semibold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-primary ${
-                activeTab === "about"
-                  ? "bg-surface text-primary shadow-sm"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <Info size={18} aria-hidden="true" className="shrink-0" />
-              Om programmet
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("settings")}
-              className={`flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 font-heading text-sm sm:text-base font-semibold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-primary ${
-                activeTab === "settings"
-                  ? "bg-surface text-primary shadow-sm"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <Settings size={18} aria-hidden="true" className="shrink-0" />
-              Innstillinger
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("privacy")}
-              className={`flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 font-heading text-sm sm:text-base font-semibold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-primary ${
-                activeTab === "privacy"
-                  ? "bg-surface text-primary shadow-sm"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <Lock size={18} aria-hidden="true" className="shrink-0" />
-              Personvern og GDPR
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("licenses")}
-              className={`flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2.5 font-heading text-sm sm:text-base font-semibold transition-all cursor-pointer focus-visible:ring-2 focus-visible:ring-primary ${
-                activeTab === "licenses"
-                  ? "bg-surface text-primary shadow-sm"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              <ShieldCheck size={18} aria-hidden="true" className="shrink-0" />
-              Lisenser
-            </button>
-          </div>
-        </div>
-
-        {/* Content Area */}
-        <div className="flex-1 overflow-y-auto pr-1">
-          {activeTab === "about" && <AboutTabInfo />}
-          {activeTab === "settings" && (
-            <AboutTabSettings
-              securitySettings={securitySettings}
-              enablePinCode={enablePinCode}
-              disablePinCode={disablePinCode}
-              lockApp={lockApp}
-              onClose={onClose}
-              pinInput={pinInput}
-              setPinInput={setPinInput}
-              pinFeedback={pinFeedback}
-              setPinFeedback={setPinFeedback}
-            />
-          )}
-          {activeTab === "privacy" && (
-            <AboutTabPrivacy handleOpenLink={handleOpenLink} />
-          )}
-          {activeTab === "licenses" && (
-            <AboutTabLicenses LICENSES={LICENSES} />
-          )}
-        </div>
+      <div role="tablist" className="tabs-box tabs mb-5 bg-base-300">
+        {TABS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`tab h-11 flex-1 text-base font-semibold ${
+              activeTab === tab.id ? "tab-active" : ""
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
-    </div>,
-    document.body
+      {activeTab === "about" && <AboutTabInfo />}
+      {activeTab === "settings" && <AboutTabSettings onClose={onClose} />}
+      {activeTab === "privacy" && <AboutTabPrivacy />}
+      {activeTab === "licenses" && <AboutTabLicenses groups={LICENSES} />}
+    </Modal>
   );
 }

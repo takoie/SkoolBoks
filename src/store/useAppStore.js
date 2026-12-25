@@ -2,7 +2,12 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { tauriStorage } from "./tauriStorage";
 
-import { createDashboardSlice, normalizeDashboardState } from "./slices/createDashboardSlice";
+import {
+  createDashboardSlice,
+  createDefaultDashboard,
+  isUntouchedDashboard,
+  normalizeDashboardState,
+} from "./slices/createDashboardSlice";
 import { createClassSlice } from "./slices/createClassSlice";
 import { createSettingsSlice } from "./slices/createSettingsSlice";
 import { createWheelSlice } from "./slices/createWheelSlice";
@@ -36,6 +41,7 @@ export const useAppStore = create(
         activeClassId: s.activeClassId,
         drawnStudents: s.drawnStudents,
         settings: s.settings,
+        securitySettings: s.securitySettings,
         quizzes: s.quizzes,
         categoryBank: s.categoryBank,
         stiansGame: s.stiansGame,
@@ -61,6 +67,9 @@ export const useAppStore = create(
       merge: (persistedState, currentState) => ({
         ...currentState,
         ...persistedState,
+        dashboard: isUntouchedDashboard(persistedState?.dashboard)
+          ? createDefaultDashboard()
+          : persistedState.dashboard,
         personalNotes: Array.isArray(persistedState?.personalNotes)
           ? persistedState.personalNotes
           : currentState.personalNotes,

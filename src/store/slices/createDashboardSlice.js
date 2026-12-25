@@ -1,3 +1,48 @@
+// Starting layout for new users. Existing users keep whatever they arranged.
+export function createDefaultDashboard() {
+  return {
+    categories: [
+      {
+        id: "klasserom",
+        name: "Klasserom",
+        moduleIds: ["spinwheel", "wheel", "timer", "oktplan", "ukas", "notater", "byebye"],
+      },
+      {
+        id: "spill",
+        name: "Spill og konkurranser",
+        moduleIds: ["quizarena", "stiansgame", "bomb", "mafia", "tofakta", "noisemeter", "dice"],
+      },
+      {
+        id: "fag",
+        name: "Språk, tall og samtale",
+        moduleIds: [
+          "gjette",
+          "hangman",
+          "adjektivfortelling",
+          "gangemester",
+          "nearestthousand",
+          "dilemma",
+          "ordskytankekart",
+        ],
+      },
+    ],
+    hidden: [],
+  };
+}
+
+/** True when the stored dashboard is still the old, never-edited default. */
+export function isUntouchedDashboard(dashboard) {
+  if (!dashboard) return true;
+  if (dashboard.order || dashboard.hidden?.length > 0) return false;
+  const [first, ...rest] = dashboard.categories ?? [];
+  return (
+    rest.length === 0 &&
+    first?.id === "default" &&
+    first.name === "Hovedmoduler" &&
+    !first.moduleIds?.length
+  );
+}
+
 export function normalizeDashboardState(dashboard, allModuleIds = []) {
   const DEFAULT_CAT_ID = "default";
   const DEFAULT_CAT_NAME = "Hovedmoduler";
@@ -72,10 +117,10 @@ export const createDashboardSlice = (set, get) => ({
   activeModule: "dashboard",
   setActiveModule: (id) => set({ activeModule: id }),
 
-  dashboard: {
-    categories: [{ id: "default", name: "Hovedmoduler", moduleIds: [] }],
-    hidden: [],
-  },
+  // True while the app is shown fullscreen without its own menus (F11).
+  isPresenting: false,
+
+  dashboard: createDefaultDashboard(),
   isEditMode: false,
   toggleEditMode: () => set((s) => ({ isEditMode: !s.isEditMode })),
 

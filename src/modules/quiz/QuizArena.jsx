@@ -11,6 +11,7 @@ function QuizArena() {
       <QuizEditor
         quizId={view.quizId}
         onDone={() => setView({ mode: "list" })}
+        onPlay={() => setView({ mode: "play", quizId: view.quizId })}
       />
     );
   }

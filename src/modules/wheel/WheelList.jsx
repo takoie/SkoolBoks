@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { Pencil, Play, Trash2, Plus, Share2, Download } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
+import Modal from "../../components/ui/Modal";
+import ModulePage from "../../components/ui/ModulePage";
+import WheelFace from "./WheelFace";
 import { WheelExportModal, WheelImportModal } from "./WheelShareModals";
 
 function WheelList({ onOpen }) {
@@ -19,6 +21,7 @@ function WheelList({ onOpen }) {
   const [renameDraft, setRenameDraft] = useState("");
   const [exportingWheel, setExportingWheel] = useState(null);
   const [showImport, setShowImport] = useState(false);
+  const [deleting, setDeleting] = useState(null);
 
   function handleNewWheel() {
     setNewName(`Hjul ${list.length + 1}`);
@@ -50,99 +53,104 @@ function WheelList({ onOpen }) {
   }
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h2 className="font-heading text-3xl font-semibold text-ink">Hjul</h2>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setShowImport(true)}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 bg-surface px-5 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-          >
-            <Download size={20} aria-hidden="true" />
+    <ModulePage
+      title="Hjul"
+      actions={
+        <>
+          <button type="button" onClick={() => setShowImport(true)} className="btn btn-lg">
+            <Download className="size-5" aria-hidden="true" />
             Importer hjul
           </button>
-          <button
-            type="button"
-            onClick={handleNewWheel}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-5 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover"
-          >
-            <Plus size={20} aria-hidden="true" />
+          <button type="button" onClick={handleNewWheel} className="btn btn-lg btn-primary">
+            <Plus className="size-5" aria-hidden="true" />
             Nytt hjul
           </button>
-        </div>
-      </div>
-
+        </>
+      }
+    >
       {list.length === 0 ? (
-        <p className="text-lg text-ink/60">
-          Ingen hjul laget ennå. Klikk «Nytt hjul» eller «Importer hjul» for å komme i gang.
+        <p className="m-auto max-w-lg text-center text-xl text-ink-muted">
+          Ingen hjul ennå. Lag et nytt hjul, eller importer et du har fått delt.
         </p>
       ) : (
-        <ul className="flex flex-col gap-4">
-          {list.map((wheel) => (
-            <li
-              key={wheel.id}
-              className="flex flex-wrap items-center justify-between gap-4 rounded-xl2 border-2 border-ink/10 bg-surface p-5 shadow-clay"
-            >
-              <div className="min-w-0 flex-1">
-                {renamingId === wheel.id ? (
-                  <input
-                    type="text"
-                    autoFocus
-                    value={renameDraft}
-                    onChange={(e) => setRenameDraft(e.target.value)}
-                    onBlur={commitRename}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                      if (e.key === "Escape") setRenamingId(null);
-                    }}
-                    className="w-full max-w-xs rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-1 font-heading text-xl font-semibold text-ink"
-                  />
-                ) : (
-                  <p className="font-heading text-xl font-semibold text-ink">
-                    {wheel.name}
-                  </p>
-                )}
-                <p className="text-base text-ink/60">
-                  {wheel.sectors.length} sektorer
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpen(wheel.id)}
-                  className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-4 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover"
-                >
-                  <Play size={18} aria-hidden="true" />
-                  Åpne
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExportingWheel(wheel)}
-                  aria-label={`Eksporter ${wheel.name}`}
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-ink/10 hover:text-ink"
-                >
-                  <Share2 size={20} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => startRename(wheel)}
-                  aria-label={`Gi nytt navn til ${wheel.name}`}
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-ink/10 hover:text-ink"
-                >
-                  <Pencil size={20} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteWheel(wheel.id)}
-                  aria-label={`Slett ${wheel.name}`}
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <Trash2 size={20} aria-hidden="true" />
-                </button>
-              </div>
-            </li>
-          ))}
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
+          {list.map((wheel) => {
+            const sectors = wheel.sectors.filter((s) => s.label.trim() !== "");
+            return (
+              <li
+                key={wheel.id}
+                className="flex flex-col gap-4 rounded-box border border-base-300 bg-base-100 p-4 shadow-clay"
+              >
+                <div className="flex items-center gap-4">
+                  <WheelFace sectors={sectors} showLabels={false} className="size-20 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    {renamingId === wheel.id ? (
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onBlur={commitRename}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") commitRename();
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            setRenamingId(null);
+                          }
+                        }}
+                        aria-label="Nytt navn på hjulet"
+                        className="input w-full text-lg font-semibold"
+                      />
+                    ) : (
+                      <h2 className="line-clamp-2 font-heading text-xl font-bold break-words">
+                        {wheel.name}
+                      </h2>
+                    )}
+                    <p className="text-ink-muted">
+                      {sectors.length} {sectors.length === 1 ? "sektor" : "sektorer"}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-auto flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onOpen(wheel.id)}
+                    className="btn mr-auto min-w-28"
+                  >
+                    <Play className="size-5" aria-hidden="true" />
+                    Åpne
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExportingWheel(wheel)}
+                    aria-label={`Eksporter ${wheel.name}`}
+                    title="Eksporter"
+                    className="btn btn-square btn-ghost"
+                  >
+                    <Share2 className="size-5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => startRename(wheel)}
+                    aria-label={`Gi nytt navn til ${wheel.name}`}
+                    title="Gi nytt navn"
+                    className="btn btn-square btn-ghost"
+                  >
+                    <Pencil className="size-5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleting(wheel)}
+                    aria-label={`Slett ${wheel.name}`}
+                    title="Slett"
+                    className="btn btn-square btn-ghost hover:text-error"
+                  >
+                    <Trash2 className="size-5" aria-hidden="true" />
+                  </button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -160,50 +168,63 @@ function WheelList({ onOpen }) {
         />
       )}
 
-      {showCreate &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in"
-            onClick={() => setShowCreate(false)}
-          >
-            <div
-              className="w-full max-w-md rounded-xl2 bg-surface p-8 shadow-clay animate-modal-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 className="mb-4 font-heading text-xl font-semibold text-ink">
-                Navn på hjulet
-              </h3>
-              <input
-                type="text"
-                autoFocus
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && confirmCreate()}
-                className="min-h-touch w-full rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2 font-body text-lg text-ink"
-              />
-              <div className="mt-6 flex gap-3">
-                <button
-                  type="button"
-                  onClick={confirmCreate}
-                  className="flex min-h-touch flex-1 cursor-pointer items-center justify-center rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-                >
-                  Opprett
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="flex min-h-touch flex-1 cursor-pointer items-center justify-center rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-all duration-150 hover:bg-ink/5 active:scale-[0.97]"
-                >
-                  Avbryt
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-    </div>
+      {deleting && (
+        <Modal
+          title="Slette hjulet?"
+          icon={Trash2}
+          size="sm"
+          onClose={() => setDeleting(null)}
+          actions={
+            <>
+              <button type="button" onClick={() => setDeleting(null)} className="btn">
+                Avbryt
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  deleteWheel(deleting.id);
+                  setDeleting(null);
+                }}
+                className="btn btn-error"
+              >
+                Slett
+              </button>
+            </>
+          }
+        >
+          <p className="text-lg">«{deleting.name}» blir borte for godt.</p>
+        </Modal>
+      )}
+
+      {showCreate && (
+        <Modal
+          title="Navn på hjulet"
+          size="sm"
+          onClose={() => setShowCreate(false)}
+          actions={
+            <>
+              <button type="button" onClick={() => setShowCreate(false)} className="btn">
+                Avbryt
+              </button>
+              <button type="button" onClick={confirmCreate} className="btn btn-primary">
+                Opprett
+              </button>
+            </>
+          }
+        >
+          <input
+            type="text"
+            autoFocus
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && confirmCreate()}
+            aria-label="Navn på hjulet"
+            className="input w-full input-lg"
+          />
+        </Modal>
+      )}
+    </ModulePage>
   );
 }
 
 export default WheelList;
-

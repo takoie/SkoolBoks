@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Shuffle, CalendarDays, RotateCcw } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
 import { fireConfetti } from "../../lib/confetti";
+import { isKeyTaken } from "../../lib/gameKeys";
+import { usePresenting } from "../../lib/appWindow";
+import ModulePage from "../../components/ui/ModulePage";
+import Modal from "../../components/ui/Modal";
 import { isMatureWord } from "../../lib/wordDenylist";
 import {
   WORD_LENGTH,
@@ -38,11 +41,15 @@ const WORD_SETS = {
 };
 
 const SHAKE_DURATION = 500;
+const MESSAGE_DURATION = 2000;
+const REVEAL_DURATION = WORD_LENGTH * 180 + 300;
 
 function GjetteArena() {
   const language = useAppStore((s) => s.settings.gjetteLanguage);
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
   const setSettings = useAppStore((s) => s.setSettings);
+
+  const presenting = usePresenting();
 
   const [mode, setMode] = useState("daily");
   const [answer, setAnswer] = useState(() =>
@@ -55,11 +62,25 @@ function GjetteArena() {
   const [message, setMessage] = useState("");
   const [revealingRow, setRevealingRow] = useState(-1);
   const [showResult, setShowResult] = useState(false);
+  const [isRevealing, setIsRevealing] = useState(false);
+  const revealTimerRef = useRef(null);
+  const shakeTimerRef = useRef(null);
+  const messageTimerRef = useRef(null);
+
+  function clearTimers() {
+    clearTimeout(revealTimerRef.current);
+    clearTimeout(shakeTimerRef.current);
+    clearTimeout(messageTimerRef.current);
+  }
+  useEffect(() => clearTimers, []);
 
   const wordList = WORD_LISTS[language];
   const wordSet = WORD_SETS[language];
 
   function startNewGame(nextMode, nextLanguage) {
+    clearTimers();
+    setIsShaking(false);
+    setIsRevealing(false);
     const list = WORD_LISTS[nextLanguage];
     const nextAnswer =
       nextMode === "daily"
@@ -90,14 +111,14 @@ function GjetteArena() {
     setMessage(msg);
     setIsShaking(true);
     playSound("tick", soundEnabled);
-    setTimeout(() => {
-      setIsShaking(false);
-      setMessage("");
-    }, SHAKE_DURATION);
+    clearTimeout(shakeTimerRef.current);
+    clearTimeout(messageTimerRef.current);
+    shakeTimerRef.current = setTimeout(() => setIsShaking(false), SHAKE_DURATION);
+    messageTimerRef.current = setTimeout(() => setMessage(""), MESSAGE_DURATION);
   }
 
   const submitGuess = useCallback(() => {
-    if (status !== "playing") return;
+    if (status !== "playing" || isRevealing) return;
     if (currentGuess.length !== WORD_LENGTH) {
       triggerShake(`Ordet må ha ${WORD_LENGTH} bokstaver`);
       return;
@@ -114,11 +135,13 @@ function GjetteArena() {
     setGuesses(nextGuesses);
     setCurrentGuess("");
     setRevealingRow(rowIndex);
+    setIsRevealing(true);
 
     const won = isWinningResult(result);
     const lost = !won && nextGuesses.length === MAX_ATTEMPTS;
 
-    setTimeout(() => {
+    revealTimerRef.current = setTimeout(() => {
+      setIsRevealing(false);
       if (won) {
         setStatus("won");
         playSound("tada", soundEnabled);
@@ -131,12 +154,12 @@ function GjetteArena() {
       } else {
         playSound("ding", soundEnabled);
       }
-    }, WORD_LENGTH * 180 + 300);
-  }, [status, currentGuess, wordSet, answer, guesses, soundEnabled]);
+    }, REVEAL_DURATION);
+  }, [status, isRevealing, currentGuess, wordSet, answer, guesses, soundEnabled]);
 
   const handleKey = useCallback(
     (key) => {
-      if (status !== "playing") return;
+      if (status !== "playing" || isRevealing) return;
       if (key === "enter") {
         submitGuess();
       } else if (key === "backspace") {
@@ -145,14 +168,17 @@ function GjetteArena() {
         setCurrentGuess((g) => g + key);
       }
     },
-    [status, currentGuess, submitGuess]
+    [status, isRevealing, currentGuess, submitGuess]
   );
 
   useEffect(() => {
     function onKeyDown(e) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isKeyTaken(e)) return;
       const key = e.key.toLocaleLowerCase("no");
       if (key === "enter") {
+        // Enter on a focused button presses that button, unless a word is typed.
+        if (!currentGuess || e.target.closest?.("[data-game-key]")) return;
+        e.preventDefault();
         handleKey("enter");
       } else if (key === "backspace") {
         handleKey("backspace");
@@ -162,7 +188,7 @@ function GjetteArena() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleKey]);
+  }, [handleKey, currentGuess]);
 
   const letterStatuses = useMemo(() => {
     return guesses.reduce(
@@ -171,130 +197,131 @@ function GjetteArena() {
     );
   }, [guesses]);
 
-  return (
-    <div className="relative w-full">
-      <div className="absolute top-0 left-0 flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-start gap-2">
-          {Object.entries(LANGUAGES).map(([code, { label }]) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => handleLanguageChange(code)}
-              className={`min-h-touch cursor-pointer rounded-xl2 border-2 px-4 py-2 font-heading font-semibold transition-colors ${
-                language === code
-                  ? "border-primary bg-primary text-white"
-                  : "border-ink/10 bg-surface text-ink hover:bg-primary/10"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+  const nextGameLabel = mode === "daily" ? "Spill dagens ord igjen" : "Nytt ord";
 
-        <div className="flex flex-wrap items-center justify-start gap-2">
-          <button
-            type="button"
-            onClick={() => handleModeChange("daily")}
-            className={`flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 px-4 py-2 font-heading font-semibold transition-colors ${
-              mode === "daily"
-                ? "border-secondary bg-secondary text-white"
-                : "border-ink/10 bg-surface text-ink hover:bg-secondary/10"
-            }`}
-          >
-            <CalendarDays size={20} aria-hidden="true" />
-            Dagens ord
-          </button>
-          <button
-            type="button"
-            onClick={() => handleModeChange("free")}
-            className={`flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 px-4 py-2 font-heading font-semibold transition-colors ${
-              mode === "free"
-                ? "border-secondary bg-secondary text-white"
-                : "border-ink/10 bg-surface text-ink hover:bg-secondary/10"
-            }`}
-          >
-            <Shuffle size={20} aria-hidden="true" />
-            Fri lek
-          </button>
+  return (
+    <ModulePage
+      title="GjettE"
+      width="full"
+      fill
+      hideHeader={presenting}
+      className="items-center gap-[1.5cqh] @min-[130rem]:flex-row"
+      actions={
+        <>
+          <div className="tabs-box tabs flex-nowrap bg-base-300">
+            {Object.entries(LANGUAGES).map(([code, { label }]) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => handleLanguageChange(code)}
+                aria-pressed={language === code}
+                className={`tab h-11 text-base font-semibold ${language === code ? "tab-active" : "text-ink"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="tabs-box tabs flex-nowrap bg-base-300">
+            {[
+              { id: "daily", label: "Dagens ord", icon: CalendarDays },
+              { id: "free", label: "Fri lek", icon: Shuffle },
+            ].map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleModeChange(id)}
+                aria-pressed={mode === id}
+                className={`tab h-11 gap-2 text-base font-semibold ${mode === id ? "tab-active" : "text-ink"}`}
+              >
+                <Icon className="size-5" aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
           {mode === "free" && (
             <button
               type="button"
               onClick={() => startNewGame("free", language)}
-              className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-primary/10"
+              className="btn"
             >
-              <RotateCcw size={20} aria-hidden="true" />
+              <RotateCcw className="size-5" aria-hidden="true" />
               Nytt ord
             </button>
+          )}
+        </>
+      }
+    >
+      <div className="relative flex min-h-0 w-full flex-1 flex-col self-stretch">
+        <GjetteBoard
+          guesses={guesses}
+          currentGuess={currentGuess}
+          isShaking={isShaking}
+          revealingRow={revealingRow}
+        />
+        <div
+          role="status"
+          className="pointer-events-none absolute inset-x-0 top-1/2 flex -translate-y-1/2 justify-center"
+        >
+          {message && (
+            <p className="animate-pop-in rounded-box bg-neutral px-6 py-3 font-heading text-2xl font-bold text-neutral-content shadow-xl">
+              {message}
+            </p>
           )}
         </div>
       </div>
 
-      <div className="mx-auto flex w-fit flex-col items-center text-center">
-        <h2 className="mb-2 font-heading text-3xl font-semibold text-ink">
-          GjettE
-        </h2>
-        <p className="mb-6 text-lg text-ink/70">
-          Gjett {WORD_LENGTH}-bokstavsordet på {MAX_ATTEMPTS} forsøk.
-        </p>
-
-        <div className="mb-4 h-6 font-heading text-lg font-semibold text-destructive">
-          {message}
-        </div>
-
-        <div className="mb-8">
-          <GjetteBoard
-            guesses={guesses}
-            currentGuess={currentGuess}
-            isShaking={isShaking}
-            revealingRow={revealingRow}
-          />
-        </div>
-
+      {status === "playing" ? (
         <GjetteKeyboard
           language={language}
           letterStatuses={letterStatuses}
           onKey={handleKey}
-          disabled={status !== "playing"}
+          disabled={isRevealing}
         />
-      </div>
-
-      {showResult &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in"
-            onClick={() => setShowResult(false)}
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-5 @min-[130rem]:w-[45cqw]">
+          <p className="font-heading text-3xl font-bold text-ink">
+            Ordet var <span className="text-primary uppercase">{answer}</span>
+          </p>
+          <button
+            type="button"
+            onClick={() => startNewGame(mode, language)}
+            className="btn btn-lg btn-primary"
           >
-            <div
-              className="w-full max-w-md rounded-xl2 bg-surface p-8 text-center shadow-clay animate-modal-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <p className="mb-2 font-heading text-3xl font-bold text-ink">
-                {status === "won" ? "Riktig!" : "Ikke denne gangen"}
-              </p>
-              <p className="mb-8 break-words font-heading text-2xl font-semibold text-primary uppercase">
-                {answer}
-              </p>
-              <div className="flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={() => startNewGame(mode, language)}
-                  className="flex min-h-touch cursor-pointer items-center justify-center gap-3 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-                >
-                  {mode === "daily" ? "Spill dagens ord igjen" : "Nytt ord"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowResult(false)}
-                  className="flex min-h-touch cursor-pointer items-center justify-center gap-3 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-colors hover:bg-ink/5"
-                >
-                  Lukk
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-    </div>
+            <RotateCcw className="size-6" aria-hidden="true" />
+            {nextGameLabel}
+          </button>
+        </div>
+      )}
+
+      {showResult && (
+        <Modal
+          title={status === "won" ? "Riktig!" : "Ikke denne gangen"}
+          size="sm"
+          onClose={() => setShowResult(false)}
+          actions={
+            <>
+              <button type="button" onClick={() => setShowResult(false)} className="btn">
+                Lukk
+              </button>
+              <button
+                type="button"
+                onClick={() => startNewGame(mode, language)}
+                className="btn btn-primary"
+              >
+                {nextGameLabel}
+              </button>
+            </>
+          }
+        >
+          <p className="text-lg">
+            {status === "won" ? `Klart på ${guesses.length} av ${MAX_ATTEMPTS} forsøk.` : "Ordet var"}
+          </p>
+          <p className="font-heading text-4xl font-extrabold break-words text-primary uppercase">
+            {answer}
+          </p>
+        </Modal>
+      )}
+    </ModulePage>
   );
 }
 

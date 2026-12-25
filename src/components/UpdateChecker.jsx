@@ -101,29 +101,29 @@ function UpdateChecker({ checkOnStartup = true }) {
 
   return (
     <div className="fixed inset-x-0 bottom-4 z-[100] mx-auto flex w-full max-w-md justify-center px-4">
-      <div className="w-full rounded-xl border border-black/10 bg-white p-4 shadow-lg dark:border-white/10 dark:bg-neutral-800">
+      <div className="w-full rounded-xl border border-base-300 bg-base-100 p-4 shadow-xl">
         {status === STATUS.AVAILABLE && (
           <div className="flex items-start gap-3">
             <Download size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
             <div className="flex-1">
-              <p className="font-semibold text-neutral-900 dark:text-neutral-100">
+              <p className="font-semibold text-ink">
                 Ny versjon tilgjengelig
               </p>
-              <p className="mt-0.5 text-sm text-neutral-600 dark:text-neutral-300">
+              <p className="mt-0.5 text-sm text-ink-muted">
                 Versjon {updateRef.current?.version} er klar for nedlasting.
               </p>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
                   onClick={installUpdate}
-                  className="cursor-pointer rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-active"
+                  className="btn btn-primary btn-sm"
                 >
                   Last ned og installer
                 </button>
                 <button
                   type="button"
                   onClick={() => setDismissed(true)}
-                  className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 transition-colors hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/10"
+                  className="btn btn-ghost btn-sm"
                 >
                   Senere
                 </button>
@@ -132,7 +132,7 @@ function UpdateChecker({ checkOnStartup = true }) {
             <button
               type="button"
               onClick={() => setDismissed(true)}
-              className="cursor-pointer text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+              className="cursor-pointer text-ink-muted hover:text-ink"
               aria-label="Lukk"
             >
               <X size={16} aria-hidden="true" />
@@ -144,8 +144,8 @@ function UpdateChecker({ checkOnStartup = true }) {
           <div className="flex items-center gap-3">
             <RefreshCw size={20} className="shrink-0 animate-spin text-primary" aria-hidden="true" />
             <div className="flex-1">
-              <p className="font-semibold text-neutral-900 dark:text-neutral-100">Laster ned oppdatering…</p>
-              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-700">
+              <p className="font-semibold text-ink">Laster ned oppdatering…</p>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-base-300">
                 <div
                   className="h-full rounded-full bg-primary transition-all"
                   style={{ width: percent !== null ? `${percent}%` : "40%" }}
@@ -157,19 +157,19 @@ function UpdateChecker({ checkOnStartup = true }) {
 
         {status === STATUS.READY && (
           <div className="flex items-start gap-3">
-            <Download size={20} className="mt-0.5 shrink-0 text-emerald-500" aria-hidden="true" />
+            <Download size={20} className="mt-0.5 shrink-0 text-success" aria-hidden="true" />
             <div className="flex-1">
-              <p className="font-semibold text-neutral-900 dark:text-neutral-100">
+              <p className="font-semibold text-ink">
                 Oppdatering installert
               </p>
-              <p className="mt-0.5 text-sm text-neutral-600 dark:text-neutral-300">
+              <p className="mt-0.5 text-sm text-ink-muted">
                 Start SkoolBoks på nytt for å ta i bruk den nye versjonen.
               </p>
               <div className="mt-3">
                 <button
                   type="button"
                   onClick={restartNow}
-                  className="cursor-pointer rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-active"
+                  className="btn btn-primary btn-sm"
                 >
                   Start på nytt
                 </button>
@@ -182,22 +182,22 @@ function UpdateChecker({ checkOnStartup = true }) {
           <div className="flex items-start gap-3">
             <X size={20} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
             <div className="flex-1">
-              <p className="font-semibold text-neutral-900 dark:text-neutral-100">
+              <p className="font-semibold text-ink">
                 Kunne ikke oppdatere
               </p>
-              <p className="mt-0.5 text-sm text-neutral-600 dark:text-neutral-300">{errorMessage}</p>
+              <p className="mt-0.5 text-sm text-ink-muted">{errorMessage}</p>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
                   onClick={checkForUpdate}
-                  className="cursor-pointer rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-primary-active"
+                  className="btn btn-primary btn-sm"
                 >
                   Prøv igjen
                 </button>
                 <button
                   type="button"
                   onClick={() => setDismissed(true)}
-                  className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 transition-colors hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/10"
+                  className="btn btn-ghost btn-sm"
                 >
                   Lukk
                 </button>

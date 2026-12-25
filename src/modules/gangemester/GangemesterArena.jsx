@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Sigma, Trophy, RotateCcw, Settings, Flame } from "lucide-react";
+import { Flame, Play, RotateCcw, Settings, Trophy } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
+import { usePresenting } from "../../lib/appWindow";
+import ModulePage from "../../components/ui/ModulePage";
 import {
   TIMER_OPTIONS,
   TABLE_PRESETS,
@@ -19,6 +21,7 @@ function activeTables(gangemester) {
 }
 
 function GangemesterArena() {
+  const presenting = usePresenting();
   const gangemester = useAppStore((s) => s.gangemester);
   const setGangemesterSettings = useAppStore((s) => s.setGangemesterSettings);
   const setGangemesterHighScore = useAppStore((s) => s.setGangemesterHighScore);
@@ -31,11 +34,12 @@ function GangemesterArena() {
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [timeLeft, setTimeLeft] = useState(gangemester.timerSeconds);
-  const [feedback, setFeedback] = useState(null); // null | "correct" | "wrong"
+  const [feedback, setFeedback] = useState(null); // null | "correct"
   const [milestone, setMilestone] = useState(null);
   const [newHighScore, setNewHighScore] = useState(false);
 
   const inputRef = useRef(null);
+  const deadlineRef = useRef(0);
 
   useEffect(() => {
     if (phase !== "playing") return;
@@ -43,7 +47,11 @@ function GangemesterArena() {
       endRound();
       return;
     }
-    const id = setTimeout(() => setTimeLeft((t) => Math.max(0, t - TICK_MS / 1000)), TICK_MS);
+    // Measured against the clock: counting ticks runs slow on a busy machine.
+    const id = setTimeout(
+      () => setTimeLeft(Math.max(0, (deadlineRef.current - Date.now()) / 1000)),
+      TICK_MS
+    );
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, timeLeft]);
@@ -58,18 +66,22 @@ function GangemesterArena() {
     return () => clearTimeout(id);
   }, [milestone]);
 
+  function nextQuestion(previous = null) {
+    setQuestion(generateQuestion(activeTables(gangemester), previous));
+    deadlineRef.current = Date.now() + gangemester.timerSeconds * 1000;
+    setTimeLeft(gangemester.timerSeconds);
+    setInputValue("");
+  }
+
   function startGame() {
-    const tables = activeTables(gangemester);
-    if (tables.length === 0) return;
+    if (activeTables(gangemester).length === 0) return;
     setScore(0);
     setStreak(0);
     setBestStreak(0);
     setNewHighScore(false);
     setFeedback(null);
     setMilestone(null);
-    setQuestion(generateQuestion(tables));
-    setTimeLeft(gangemester.timerSeconds);
-    setInputValue("");
+    nextQuestion();
     setPhase("playing");
   }
 
@@ -103,13 +115,9 @@ function GangemesterArena() {
         playSound("tada", soundEnabled);
       }
 
-      const tables = activeTables(gangemester);
-      setQuestion(generateQuestion(tables, question));
-      setTimeLeft(gangemester.timerSeconds);
-      setInputValue("");
+      nextQuestion(question);
     } else {
       playSound("ding", soundEnabled);
-      setFeedback("wrong");
       endRound();
     }
   }
@@ -118,23 +126,19 @@ function GangemesterArena() {
   const urgent = phase === "playing" && timeLeft <= Math.min(2, gangemester.timerSeconds * 0.3);
 
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-6">
-      <div className="flex w-full items-center justify-between">
-        <h2 className="flex items-center gap-2 font-heading text-2xl font-semibold text-ink">
-          <Sigma size={26} aria-hidden="true" className="text-primary" />
-          Gangemester
-        </h2>
-        {phase === "playing" && (
-          <button
-            type="button"
-            onClick={() => setPhase("gameover")}
-            className="font-body text-sm text-ink/50 underline decoration-dotted hover:text-ink"
-          >
+    <ModulePage
+      title="Gangemester"
+      width="full"
+      fill={phase !== "config"}
+      hideHeader={presenting}
+      actions={
+        phase === "playing" && (
+          <button type="button" onClick={endRound} className="btn">
             Avslutt runden
           </button>
-        )}
-      </div>
-
+        )
+      }
+    >
       {phase === "config" && (
         <ConfigScreen
           gangemester={gangemester}
@@ -145,37 +149,39 @@ function GangemesterArena() {
 
       {phase === "playing" && question && (
         <div
-          className={`flex w-full flex-col items-center gap-6 rounded-xl2 border-2 border-ink/10 bg-surface p-8 shadow-clay transition-colors duration-200 ${
-            feedback === "correct" ? "bg-accent-lime/20" : ""
+          className={`relative flex min-h-0 flex-1 flex-col items-center gap-[2cqh] rounded-box border-2 bg-base-100 p-[min(2cqw,3cqh)] shadow-clay transition-colors duration-200 ${
+            feedback === "correct" ? "border-success" : "border-base-300"
           }`}
         >
-          <div className="flex w-full items-center justify-between font-body text-base text-ink/70">
-            <span>Poeng: <strong className="text-ink">{score}</strong></span>
+          <div className="flex w-full items-center justify-between font-heading text-[max(1.25rem,min(3cqw,5cqh))] font-bold text-ink">
+            <span>{score} riktige</span>
             <span
               key={streak}
-              className={`flex items-center gap-1 font-heading font-semibold ${
-                streak > 0 ? "text-accent-gold-ink animate-pop-in" : "text-ink/40"
+              className={`flex items-center gap-1 ${
+                streak > 0 ? "animate-pop-in text-accent-gold-ink" : "text-ink-muted"
               }`}
+              aria-label={`${streak} på rad`}
             >
-              <Flame size={18} aria-hidden="true" />
+              <Flame className="size-[1.1em]" aria-hidden="true" />
               {streak}
             </span>
           </div>
 
-          <div className="h-3 w-full overflow-hidden rounded-full bg-ink/10">
+          <div className="h-[max(0.75rem,2.5cqh)] w-full shrink-0 overflow-hidden rounded-full bg-base-300">
             <div
-              className={`h-full rounded-full transition-[width] duration-100 ease-linear ${
-                urgent ? "animate-urgent bg-destructive" : "bg-primary"
-              }`}
+              className={`h-full rounded-full ${urgent ? "bg-error" : "bg-primary"}`}
               style={{ width: `${pct}%` }}
             />
           </div>
 
-          <p className="font-heading text-5xl font-bold text-ink">
-            {question.a} × {question.b} = ?
+          <p className="my-auto font-heading text-[min(19cqw,42cqh)] leading-none font-extrabold whitespace-nowrap text-ink tabular-nums">
+            {question.a} × {question.b}
           </p>
 
-          <form onSubmit={handleSubmit} className="flex w-full max-w-xs flex-col gap-3">
+          <form
+            onSubmit={handleSubmit}
+            className="flex h-[max(4rem,min(15cqh,16cqw))] w-full max-w-[90cqh] shrink-0 gap-3"
+          >
             <input
               ref={inputRef}
               type="number"
@@ -184,12 +190,9 @@ function GangemesterArena() {
               onChange={(e) => setInputValue(e.target.value)}
               autoComplete="off"
               aria-label="Skriv inn svaret"
-              className="min-h-touch w-full rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-3 text-center font-heading text-3xl font-semibold text-ink"
+              className="input h-full min-w-0 flex-1 text-center font-heading text-[max(2rem,min(8cqw,9cqh))] font-bold [&::-webkit-inner-spin-button]:hidden"
             />
-            <button
-              type="submit"
-              className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-            >
+            <button type="submit" className="btn h-full px-8 text-3xl btn-primary">
               Svar
             </button>
           </form>
@@ -198,7 +201,7 @@ function GangemesterArena() {
             <div
               role="status"
               aria-live="polite"
-              className="animate-pop-in rounded-xl2 bg-accent-gold px-5 py-2 font-heading text-lg font-semibold text-accent-gold-ink shadow-clay"
+              className="absolute top-[18%] animate-pop-in rounded-box bg-accent-gold px-6 py-3 font-heading text-3xl font-bold text-accent-ink shadow-clay"
             >
               {milestone}
             </div>
@@ -207,42 +210,47 @@ function GangemesterArena() {
       )}
 
       {phase === "gameover" && (
-        <div className="flex w-full flex-col items-center gap-5 rounded-xl2 border-2 border-ink/10 bg-surface p-8 text-center shadow-clay animate-modal-in">
-          <p className="font-heading text-2xl font-bold text-ink">Runden er over!</p>
-          <p className="font-heading text-5xl font-bold text-primary">{score}</p>
-          <p className="font-body text-base text-ink/70">
-            riktige svar · beste streak {bestStreak}
+        <div className="m-auto flex animate-modal-in flex-col items-center gap-[2cqh] text-center">
+          <h2 className="text-[max(1.5rem,min(4cqw,6cqh))] font-bold text-ink">Runden er over</h2>
+          <p className="font-heading text-[min(30cqw,38cqh)] leading-none font-extrabold text-primary">
+            {score}
           </p>
-          {newHighScore && (
-            <p className="flex items-center gap-2 font-heading text-base font-semibold text-accent-gold-ink">
-              <Trophy size={20} aria-hidden="true" />
-              Ny rekord!
+          <p className="text-2xl text-ink">riktige svar. Lengste rekke: {bestStreak}</p>
+          {question && (
+            <p className="text-2xl text-ink">
+              Siste oppgave:{" "}
+              <strong>
+                {question.a} × {question.b} = {question.answer}
+              </strong>
             </p>
           )}
-          {!newHighScore && gangemester.highScore > 0 && (
-            <p className="font-body text-sm text-ink/50">Rekord: {gangemester.highScore}</p>
+          {newHighScore ? (
+            <p className="flex items-center gap-2 rounded-box bg-accent-gold px-5 py-2 font-heading text-2xl font-bold text-accent-ink">
+              <Trophy className="size-7" aria-hidden="true" />
+              Ny rekord!
+            </p>
+          ) : (
+            gangemester.highScore > 0 && (
+              <p className="text-xl text-ink-muted">Rekord: {gangemester.highScore}</p>
+            )
           )}
-          <div className="mt-2 flex w-full flex-col gap-3">
-            <button
-              type="button"
-              onClick={startGame}
-              className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-            >
-              <RotateCcw size={20} aria-hidden="true" />
+          <div className="mt-2 flex flex-wrap justify-center gap-3">
+            <button type="button" onClick={startGame} className="btn btn-lg btn-primary">
+              <RotateCcw className="size-6" aria-hidden="true" />
               Spill igjen
             </button>
             <button
               type="button"
               onClick={() => setPhase("config")}
-              className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-colors hover:bg-ink/5"
+              className="btn btn-lg stage:hidden"
             >
-              <Settings size={20} aria-hidden="true" />
+              <Settings className="size-6" aria-hidden="true" />
               Endre innstillinger
             </button>
           </div>
         </div>
       )}
-    </div>
+    </ModulePage>
   );
 }
 
@@ -259,85 +267,84 @@ function ConfigScreen({ gangemester, setGangemesterSettings, onStart }) {
   }
 
   return (
-    <div className="flex w-full flex-col gap-6 rounded-xl2 border-2 border-ink/10 bg-surface p-6 shadow-clay">
-      <div>
-        <p className="mb-2 font-heading text-base font-semibold text-ink">Hva vil du øve på?</p>
-        <div className="flex flex-col gap-2">
+    <div className="m-auto flex w-full max-w-4xl flex-col gap-6 rounded-box border border-base-300 bg-base-100 p-6 shadow-clay">
+      <fieldset>
+        <legend className="mb-2 font-heading text-xl font-bold text-ink">
+          Hva vil du øve på?
+        </legend>
+        <div className="grid gap-2 @min-[48rem]:grid-cols-3">
           {[
             { id: "small", label: TABLE_PRESETS.small.label },
             { id: "large", label: TABLE_PRESETS.large.label },
-            { id: "custom", label: "Egendefinerte tabeller" },
+            { id: "custom", label: "Velg gangetabeller selv" },
           ].map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => setGangemesterSettings({ mode: opt.id })}
-              className={`flex min-h-touch cursor-pointer items-center rounded-xl2 border-2 px-4 py-2 text-left font-heading font-semibold transition-colors ${
-                gangemester.mode === opt.id
-                  ? "border-primary bg-primary text-white"
-                  : "border-ink/10 bg-surface text-ink hover:bg-primary/10"
+              aria-pressed={gangemester.mode === opt.id}
+              className={`btn h-auto min-h-20 py-3 text-lg text-balance ${
+                gangemester.mode === opt.id ? "btn-secondary" : ""
               }`}
             >
               {opt.label}
             </button>
           ))}
         </div>
-      </div>
+      </fieldset>
 
       {gangemester.mode === "custom" && (
-        <div>
-          <p className="mb-2 font-body text-sm text-ink/70">Velg tabeller (f.eks. 7-gangen)</p>
+        <fieldset>
+          <legend className="mb-2 font-heading text-xl font-bold text-ink">Gangetabeller</legend>
           <div className="flex flex-wrap gap-2">
             {CUSTOM_TABLE_OPTIONS.map((n) => (
               <button
                 key={n}
                 type="button"
                 onClick={() => toggleCustomTable(n)}
-                className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl2 border-2 font-heading font-semibold transition-colors ${
-                  gangemester.customTables.includes(n)
-                    ? "border-secondary bg-secondary text-white"
-                    : "border-ink/10 bg-surface text-ink hover:bg-secondary/10"
+                aria-pressed={gangemester.customTables.includes(n)}
+                aria-label={`${n}-gangen`}
+                className={`btn btn-square text-lg ${
+                  gangemester.customTables.includes(n) ? "btn-secondary" : ""
                 }`}
               >
                 {n}
               </button>
             ))}
           </div>
-        </div>
+        </fieldset>
       )}
 
-      <div>
-        <p className="mb-2 font-heading text-base font-semibold text-ink">Tid per spørsmål</p>
+      <fieldset>
+        <legend className="mb-2 font-heading text-xl font-bold text-ink">
+          Tid per oppgave
+        </legend>
         <div className="flex gap-2">
           {TIMER_OPTIONS.map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => setGangemesterSettings({ timerSeconds: s })}
-              className={`flex min-h-touch cursor-pointer items-center justify-center rounded-xl2 border-2 px-5 py-2 font-heading font-semibold transition-colors ${
-                gangemester.timerSeconds === s
-                  ? "border-primary bg-primary text-white"
-                  : "border-ink/10 bg-surface text-ink hover:bg-primary/10"
-              }`}
+              aria-pressed={gangemester.timerSeconds === s}
+              className={`btn px-6 text-lg ${gangemester.timerSeconds === s ? "btn-secondary" : ""}`}
             >
-              {s} sek
+              {s} sekunder
             </button>
           ))}
         </div>
-      </div>
+      </fieldset>
 
       <button
         type="button"
         onClick={onStart}
         disabled={!canStart}
-        className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 bg-primary px-8 py-4 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+        className="btn text-2xl btn-xl btn-primary"
       >
+        <Play className="size-7" aria-hidden="true" />
         Start spillet
       </button>
       {!canStart && (
-        <p className="text-center font-body text-sm text-destructive">
-          Velg minst én tabell for å starte.
-        </p>
+        <p className="text-center text-lg text-ink">Velg minst én gangetabell for å starte.</p>
       )}
     </div>
   );

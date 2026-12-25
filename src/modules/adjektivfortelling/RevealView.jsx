@@ -1,13 +1,19 @@
 import { useState } from "react";
-import { ArrowLeft, ChevronRight, Rows3, Maximize } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import ModulePage from "../../components/ui/ModulePage";
 import { splitIntoLines, renderSegments, TYPE_COLORS } from "../../lib/adjectiveStory";
+
+const MODES = [
+  { id: "lines", label: "Linje for linje" },
+  { id: "all", label: "Hele historien" },
+];
 
 function Segments({ segments }) {
   return segments.map((seg, i) =>
     seg.isAnswer ? (
       <span
         key={i}
-        className={`rounded font-semibold ${TYPE_COLORS[seg.type].bg} ${TYPE_COLORS[seg.type].text}`}
+        className={`rounded-[0.2em] px-[0.12em] font-bold ${TYPE_COLORS[seg.type].bg} ${TYPE_COLORS[seg.type].text}`}
       >
         {seg.text}
       </span>
@@ -17,114 +23,94 @@ function Segments({ segments }) {
   );
 }
 
+function getLineSize(length) {
+  if (length <= 70) return "text-[min(7.5cqw,16cqh)]";
+  if (length <= 160) return "text-[min(5.5cqw,11cqh)]";
+  if (length <= 350) return "text-[min(4cqw,7.5cqh)]";
+  return "text-[min(3cqw,5cqh)]";
+}
+
+function getStorySize(length) {
+  if (length <= 300) return "text-[min(4.5cqw,7cqh)]";
+  if (length <= 800) return "text-[min(3.5cqw,4.5cqh)]";
+  return "text-[min(3.5cqw,3.5cqh)]";
+}
+
 function RevealView({ story, answers, onBack }) {
-  const [mode, setMode] = useState(null);
+  const [mode, setMode] = useState("lines");
   const [lineIndex, setLineIndex] = useState(0);
 
   const lines = splitIntoLines(story.text);
+  const line = lines[lineIndex] ?? "";
   const isLastLine = lineIndex >= lines.length - 1;
 
-  if (!mode) {
-    return (
-      <div className="relative mx-auto flex min-h-[60vh] w-full max-w-3xl flex-col items-center justify-center gap-8 text-center">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Tilbake til redigering"
-          className="absolute left-0 top-0 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-        >
-          <ArrowLeft size={22} aria-hidden="true" />
-        </button>
-
-        <h2 className="font-heading text-3xl font-semibold text-ink">
-          Hvordan vil du vise «{story.title}»?
-        </h2>
-
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <button
-            type="button"
-            onClick={() => setMode("lines")}
-            className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-5 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-          >
-            <Rows3 size={24} aria-hidden="true" />
-            Linje for linje
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("fullscreen")}
-            className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-5 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-          >
-            <Maximize size={24} aria-hidden="true" />
-            Fullskjerm
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => setMode(null)}
-          aria-label="Tilbake til visningsvalg"
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-        >
-          <ArrowLeft size={22} aria-hidden="true" />
-        </button>
-        <h2 className="font-heading text-3xl font-semibold text-ink">{story.title}</h2>
-        <div className="ml-auto flex gap-2">
-          <button
-            type="button"
-            onClick={() => setMode("lines")}
-            className={`flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 px-4 py-2 font-heading font-semibold transition-colors ${
-              mode === "lines"
-                ? "border-primary bg-primary text-white"
-                : "border-ink/10 text-ink hover:bg-ink/5"
-            }`}
-          >
-            <Rows3 size={18} aria-hidden="true" />
-            Linje for linje
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("fullscreen")}
-            className={`flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 px-4 py-2 font-heading font-semibold transition-colors ${
-              mode === "fullscreen"
-                ? "border-primary bg-primary text-white"
-                : "border-ink/10 text-ink hover:bg-ink/5"
-            }`}
-          >
-            <Maximize size={18} aria-hidden="true" />
-            Fullskjerm
-          </button>
+    <ModulePage
+      title={story.title}
+      onBack={onBack}
+      backLabel="Tilbake til redigering"
+      width="full"
+      fill
+      actions={
+        <div role="tablist" className="tabs-box tabs bg-base-300">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.id}
+              onClick={() => setMode(m.id)}
+              className={`tab h-11 text-base font-semibold ${mode === m.id ? "tab-active" : ""}`}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
-      </div>
-
-      {mode === "lines" ? (
-        <div className="flex min-h-[50vh] flex-col items-center justify-center gap-8 text-center">
-          <p className="text-balance font-body text-4xl leading-relaxed text-ink">
-            <Segments segments={renderSegments(lines[lineIndex] ?? "", answers)} />
+      }
+      className="gap-4"
+    >
+      <div className="flex min-h-0 flex-1 overflow-y-auto rounded-box border border-base-300 bg-base-100 p-6 shadow-clay">
+        {mode === "lines" ? (
+          <p
+            className={`m-auto text-center leading-snug font-semibold text-balance ${getLineSize(line.length)}`}
+          >
+            <Segments segments={renderSegments(line, answers)} />
           </p>
-          <button
-            type="button"
-            onClick={() => (isLastLine ? undefined : setLineIndex((i) => i + 1))}
-            disabled={isLastLine}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+        ) : (
+          <p
+            className={`m-auto max-w-[45em] leading-relaxed whitespace-pre-line ${getStorySize(story.text.length)}`}
           >
-            Neste linje
-            <ChevronRight size={20} aria-hidden="true" />
-          </button>
-        </div>
-      ) : (
-        <div className="max-h-[70vh] overflow-y-auto rounded-xl2 border-2 border-ink/10 bg-surface p-8">
-          <p className="whitespace-pre-line font-body text-2xl leading-relaxed text-ink">
             <Segments segments={renderSegments(story.text, answers)} />
           </p>
+        )}
+      </div>
+
+      {mode === "lines" && (
+        <div className="flex shrink-0 items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => setLineIndex((i) => i - 1)}
+            disabled={lineIndex === 0}
+            className="btn btn-lg"
+          >
+            <ChevronLeft className="size-6" aria-hidden="true" />
+            Forrige
+          </button>
+          <span className="min-w-20 text-center text-lg text-ink-muted">
+            {lineIndex + 1} av {lines.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => setLineIndex((i) => i + 1)}
+            disabled={isLastLine}
+            className="btn btn-lg btn-primary"
+          >
+            Neste linje
+            <ChevronRight className="size-6" aria-hidden="true" />
+          </button>
         </div>
       )}
-    </div>
+    </ModulePage>
   );
 }
 

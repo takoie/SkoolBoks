@@ -1,22 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence } from "framer-motion";
+import { Play, RotateCcw, Settings } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
+import { isKeyTaken } from "../../lib/gameKeys";
+import { usePresenting } from "../../lib/appWindow";
+import ModulePage from "../../components/ui/ModulePage";
 import BombSvg from "../../components/bomb/BombSvg";
 import Explosion from "../../components/bomb/Explosion";
+import FitText from "../../components/ui/FitText";
 
 const MIN_TICK_MS = 120;
 const MAX_TICK_MS = 700;
 
 function randomDuration(minSeconds, maxSeconds) {
-  const min = Math.min(minSeconds, maxSeconds);
-  const max = Math.max(minSeconds, maxSeconds);
+  // An emptied number field is stored as 0. Never let the bomb go off at once.
+  const min = Math.max(1, Math.min(minSeconds, maxSeconds));
+  const max = Math.max(min, minSeconds, maxSeconds);
   return (min + Math.random() * (max - min)) * 1000;
 }
 
-function pickWord(wordBank) {
-  if (wordBank.length === 0) return null;
-  return wordBank[Math.floor(Math.random() * wordBank.length)];
+function pickWord(wordBank, lastWord) {
+  const pool = wordBank.length > 1 ? wordBank.filter((w) => w !== lastWord) : wordBank;
+  return pool[Math.floor(Math.random() * pool.length)] ?? null;
 }
 
 function pickHolder(participants, lastId) {
@@ -27,7 +32,8 @@ function pickHolder(participants, lastId) {
   return pool[Math.floor(Math.random() * pool.length)] ?? null;
 }
 
-function BombGame() {
+function BombGame({ onOpenSettings }) {
+  const presenting = usePresenting();
   const bomb = useAppStore((s) => s.bomb);
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
 
@@ -57,7 +63,7 @@ function BombGame() {
   }
 
   function startRound() {
-    const w = pickWord(bomb.wordBank);
+    const w = pickWord(bomb.wordBank, word);
     if (!w) return;
     setWord(w);
     if (bomb.mode === "names") {
@@ -88,7 +94,7 @@ function BombGame() {
 
   function passBomb() {
     if (phase !== "running") return;
-    const w = pickWord(bomb.wordBank);
+    const w = pickWord(bomb.wordBank, word);
     if (w) setWord(w);
     if (bomb.mode === "names") {
       const h = pickHolder(bomb.participants, lastHolderRef.current);
@@ -100,15 +106,15 @@ function BombGame() {
   useEffect(() => {
     if (phase !== "running") return;
     function handleKeyDown(e) {
-      if (e.code === "Space") {
+      if (e.code === "Space" && !isKeyTaken(e)) {
         e.preventDefault();
-        passBomb();
+        if (!e.repeat) passBomb();
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, bomb.participants, bomb.wordBank]);
+  }, [phase, word, bomb.participants, bomb.wordBank, bomb.mode]);
 
   useEffect(() => stopTimers, []);
 
@@ -116,81 +122,103 @@ function BombGame() {
     bomb.wordBank.length > 0 &&
     (bomb.mode === "anonymous" || bomb.participants.length > 0);
 
+  let headline = "Send videre!";
+  if (phase === "exploded") {
+    headline = bomb.mode === "names" && holder ? `Bang! ${holder.name} tapte!` : "Bang!";
+  } else if (bomb.mode === "names") {
+    headline = holder?.name;
+  }
+
   return (
-    <div className="flex w-full flex-col items-center gap-8 text-center">
-      {phase === "idle" && (
-        <>
-          {!canStart && (
-            <p className="font-body text-lg text-ink/60">
-              {bomb.wordBank.length === 0
-                ? "Legg til ord i ordbanken i innstillingene før du starter."
-                : "Legg til deltakere i innstillingene før du starter."}
-            </p>
+    <ModulePage
+      title="Send bomben"
+      width="full"
+      fill
+      hideHeader={presenting}
+      actions={
+        <button type="button" onClick={onOpenSettings} className="btn">
+          <Settings className="size-5" aria-hidden="true" />
+          Innstillinger
+        </button>
+      }
+    >
+      {phase === "idle" ? (
+        <div className="m-auto flex flex-col items-center gap-6 text-center">
+          <div className="size-[min(60cqw,45cqh)]">
+            <BombSvg progress={0} />
+          </div>
+          {canStart ? (
+            <button
+              type="button"
+              onClick={startRound}
+              className="btn text-2xl btn-xl btn-primary"
+            >
+              <Play className="size-7" aria-hidden="true" />
+              Start runde
+            </button>
+          ) : (
+            <>
+              <p className="text-xl text-ink">
+                {bomb.wordBank.length === 0
+                  ? "Legg til ord i ordbanken før du starter."
+                  : "Legg til deltakere før du starter."}
+              </p>
+              <button type="button" onClick={onOpenSettings} className="btn btn-lg btn-primary">
+                <Settings className="size-6" aria-hidden="true" />
+                Åpne innstillinger
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={startRound}
-            disabled={!canStart}
-            className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-4 font-heading text-2xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Start runde
-          </button>
-        </>
-      )}
-
-      {phase !== "idle" && (
-        <>
-          <p className="font-heading text-3xl font-bold text-primary sm:text-4xl">
-            {word}
-          </p>
-
-          <div
-            className="relative"
-            style={{ width: "clamp(200px, 26vw, 320px)", aspectRatio: "1 / 1" }}
-          >
-
-            <AnimatePresence mode="wait">
-              {phase === "running" ? (
-                <BombSvg key="bomb" progress={progress} />
-              ) : (
-                <Explosion key="explosion" />
-              )}
-            </AnimatePresence>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-[2cqh] text-center">
+          <div className="flex min-h-0 w-full flex-1 flex-col gap-[2cqh] @min-[56rem]:flex-row">
+            <div className="grid min-h-0 flex-[2] place-items-center overflow-hidden">
+              <div className="size-[min(38cqw,40cqh)] @min-[56rem]:size-[min(38cqw,68cqh)]">
+                {phase === "running" ? <BombSvg progress={progress} /> : <Explosion />}
+              </div>
+            </div>
+            <div className="flex min-h-0 flex-[3] flex-col gap-[2cqh]">
+              <FitText
+                max={14}
+                boxClassName="rounded-box border border-base-300 bg-base-100 p-4 shadow-clay"
+                className="font-extrabold text-primary"
+              >
+                {word}
+              </FitText>
+              <FitText
+                max={10}
+                boxClassName={phase === "exploded" ? "rounded-box bg-error p-3" : ""}
+                className={`font-extrabold ${phase === "exploded" ? "text-error-content" : "text-ink"}`}
+              >
+                {headline}
+              </FitText>
+            </div>
           </div>
 
-          {bomb.mode === "names" ? (
-            <p className="font-heading text-4xl font-bold text-ink sm:text-5xl">
-              {phase === "exploded" ? `Bang! ${holder?.name ?? ""} tapte!` : holder?.name}
-            </p>
-          ) : (
-            <p className="font-heading text-4xl font-bold text-ink sm:text-5xl">
-              {phase === "exploded" ? "Bang!" : "Send videre!"}
-            </p>
-          )}
-
-          {phase === "running" && (
+          {phase === "running" ? (
             <button
               type="button"
               onClick={passBomb}
-              className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-4 font-heading text-2xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
+              className="btn w-full shrink-0 text-2xl btn-xl btn-primary"
             >
-              Send bomben videre (mellomrom)
+              Send bomben videre
+              <kbd className="kbd bg-transparent text-base text-inherit">Mellomrom</kbd>
             </button>
-          )}
-
-          {phase === "exploded" && (
+          ) : (
             <button
               type="button"
               onClick={startRound}
               disabled={!canStart}
-              className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 border-2 border-ink/10 px-8 py-4 font-heading text-xl font-semibold text-ink transition-all duration-150 hover:bg-ink/5 active:scale-[0.97]"
+              className="btn w-full shrink-0 text-2xl btn-xl btn-primary"
             >
+              <RotateCcw className="size-7" aria-hidden="true" />
               Ny runde
             </button>
           )}
-        </>
+        </div>
       )}
-    </div>
+    </ModulePage>
   );
 }
 

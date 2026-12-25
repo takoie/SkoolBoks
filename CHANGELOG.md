@@ -4,6 +4,30 @@ All notable changes to SkoolBoks are documented here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-25
+
+### Added
+- Fullskjerm uten menyer i alle moduler: trykk F11 eller knappen øverst til høyre, og Esc for å gå ut.
+- Søk etter moduler på dashbordet, og ferdige kategorier for nye brukere.
+- Stians game kan avsluttes med en vinner og havner i historikken som fullført.
+
+### Changed
+- Nytt, mer fargerikt utseende bygget på daisyUI, med egne lyse og mørke farger i hele appen.
+- De to topplinjene er slått sammen til én, og modulene bruker hele skjermen fra liten laptop til ultrabred skjerm.
+- Hjulet, elevtrekkeren og nedtellingen er mye større og lettere å lese fra bakerste rad.
+- Tankekart og Dilemma bruker samme fullskjerm som resten av appen, og Tankekart følger lyst og mørkt tema.
+- Personverntekstene sier nå at data er lagret lokalt og gjort uleselig, ikke at de er sterkt kryptert.
+
+### Fixed
+- Vinduet åpner i en størrelse som passer skjermen, husker plasseringen, og maksimeres riktig ved dobbeltklikk på topplinjen.
+- Lyst og mørkt tema følger knappen i appen overalt, ikke Windows-innstillingen.
+- PIN-koden lagres og gjelder etter omstart, og koder på 5 og 6 siffer kan tastes inn.
+- Nedtelling, Øktplan og Gangemester følger klokken og går ikke lenger for sakte.
+- Mafia: roller vises ikke lenger i spilleder-vinduet når de er skjult, og «Spill igjen» fungerer med papirkort.
+- Ukas: redigering overskriver ikke lenger opplegget, og utsettelser fungerer over årsskiftet.
+- Tankekart: eksport til PNG og SVG inneholder hele kartet, og import overskriver ikke et eksisterende kart.
+- GjettE, Hangman og Send bomben: flere feil med tastatur, ordvalg og tidtaking.
+
 ## [1.1.0] - 2026-10-16
 
 ### Changed

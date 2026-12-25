@@ -9,12 +9,90 @@
 @import "@fontsource/figtree/latin-700.css";
 @import "@fontsource/figtree/latin-800.css";
 
+/* The app has its own theme button, so `dark:` must follow the .dark class
+   set in App.jsx and not the operating system preference. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* `stage:` variants apply while presenting (fullscreen, menus hidden). */
+@custom-variant stage (&:where(.presenting, .presenting *));
+
+@plugin "daisyui" {
+  themes: false;
+  logs: false;
+}
+
+@plugin "daisyui/theme" {
+  name: "skool-light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #e9eef8;
+  --color-base-300: #cdd7ea;
+  --color-base-content: #172038;
+  --color-primary: #3b4fe0;
+  --color-primary-content: #ffffff;
+  --color-secondary: #0273b5;
+  --color-secondary-content: #ffffff;
+  --color-accent: #ffb52e;
+  --color-accent-content: #2b1a00;
+  --color-neutral: #26328f;
+  --color-neutral-content: #ffffff;
+  --color-info: #0369a1;
+  --color-info-content: #ffffff;
+  --color-success: #15803d;
+  --color-success-content: #ffffff;
+  --color-warning: #f59e0b;
+  --color-warning-content: #2b1a00;
+  --color-error: #dc2626;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.27rem;
+  --size-field: 0.29rem;
+  --border: 1.5px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "skool-dark";
+  color-scheme: dark;
+  --color-base-100: #252d3f;
+  --color-base-200: #181e2b;
+  --color-base-300: #3a465f;
+  --color-base-content: #eef2fb;
+  --color-primary: #5b6cf0;
+  --color-primary-content: #ffffff;
+  --color-secondary: #38a3e0;
+  --color-secondary-content: #06131f;
+  --color-accent: #ffc04d;
+  --color-accent-content: #2b1a00;
+  --color-neutral: #10141e;
+  --color-neutral-content: #eef2fb;
+  --color-info: #38bdf8;
+  --color-info-content: #06131f;
+  --color-success: #4ade80;
+  --color-success-content: #052e16;
+  --color-warning: #fbbf24;
+  --color-warning-content: #2b1a00;
+  --color-error: #e5484d;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
+  --radius-box: 1rem;
+  --size-selector: 0.27rem;
+  --size-field: 0.29rem;
+  --border: 1.5px;
+  --depth: 1;
+  --noise: 0;
+}
+
 @theme {
-  --color-primary: #4f46e5;
-  --color-primary-hover: #4338ca;
-  --color-primary-active: #3730a3;
-  --color-primary-contrast: #ffffff;
-  --color-secondary: #3b82f6;
+  /* primary, secondary, base-*, success, error … come from the daisyUI themes
+     above. The names below are app-specific and mapped onto them. */
+  --color-primary-hover: #2f41c4;
+  --color-primary-active: #26328f;
   --color-accent-lime: #84cc16;
   --color-accent-peach: #fdba74;
   --color-accent-coral: #fb7185;
@@ -24,13 +102,13 @@
   --color-accent-fuchsia: #e879f9;
   --color-accent-gold: #facc15;
   --color-accent-green: #4ade80;
-  --color-surface: #ffffff;
-  --color-canvas: #f5f3ff;
-  --color-ink: #1e1b4b;
-  --color-ink-muted: #3730a3;
-  --color-ink-subtle: #4f46e5;
-  --color-border-subtle: rgba(30, 27, 75, 0.12);
-  --color-destructive: #dc2626;
+  --color-surface: var(--color-base-100);
+  --color-canvas: var(--color-base-200);
+  --color-ink: var(--color-base-content);
+  --color-ink-muted: #465170;
+  --color-ink-subtle: #5b6785;
+  --color-border-subtle: var(--color-base-300);
+  --color-destructive: var(--color-error);
 
   /* GjettE guess feedback — deliberately not Wordle's green/yellow/gray. */
   --color-guess-correct: #0d9488;
@@ -58,29 +136,24 @@
   --font-heading: "Bricolage Grotesque", "Figtree", sans-serif;
   --font-body: "Figtree", system-ui, sans-serif;
 
-  --radius-xl2: 14px;
+  --radius-xl2: 1rem;
 
-  --shadow-clay: 0 1px 0 rgba(30, 27, 75, 0.06), 0 4px 14px -6px rgba(30, 27, 75, 0.2);
-  --shadow-wheel: 0 22px 44px -14px rgba(30, 27, 75, 0.5), 0 8px 18px -6px rgba(30, 27, 75, 0.3),
+  --shadow-clay: 0 1px 0 rgba(23, 32, 56, 0.06), 0 4px 14px -6px rgba(23, 32, 56, 0.2);
+  --shadow-wheel: 0 22px 44px -14px rgba(23, 32, 56, 0.5), 0 8px 18px -6px rgba(23, 32, 56, 0.3),
     inset 0 2px 5px rgba(255, 255, 255, 0.55);
-  --shadow-hub: 0 10px 22px -6px rgba(30, 27, 75, 0.55), 0 3px 8px -2px rgba(30, 27, 75, 0.4),
-    inset 0 2px 3px rgba(255, 255, 255, 0.4), inset 0 -3px 6px rgba(30, 27, 75, 0.25);
+  --shadow-hub: 0 10px 22px -6px rgba(23, 32, 56, 0.55), 0 3px 8px -2px rgba(23, 32, 56, 0.4),
+    inset 0 2px 3px rgba(255, 255, 255, 0.4), inset 0 -3px 6px rgba(23, 32, 56, 0.25);
 
   --spacing-touch-min: 44px;
   --spacing-touch: 64px;
 }
 
 .dark {
-  --color-surface: #1d232a;
-  --color-canvas: #15191e;
-  --color-ink: #f1f5f9;
-  --color-ink-muted: #cbd5e1;
-  --color-ink-subtle: #94a3b8;
-  --color-border-subtle: rgba(241, 245, 249, 0.15);
+  --color-ink-muted: #c3cce0;
+  --color-ink-subtle: #9aa6c0;
 
-  --color-primary: #6366f1;
-  --color-primary-hover: #4f46e5;
-  --color-primary-active: #4338ca;
+  --color-primary-hover: #7080f7;
+  --color-primary-active: #4a5ad8;
 
   --color-accent-lime-ink: #a3e635;
   --color-accent-peach-ink: #fb923c;
@@ -111,6 +184,67 @@ html {
   font-size: clamp(14px, min(0.35vw + 11.5px, 0.9vh + 9px), 22px);
 }
 
+/* Presenting: the class reads this from the back row, so everything grows. */
+html.presenting {
+  font-size: clamp(16px, min(0.5vw + 12px, 1.4vh + 8px), 34px);
+}
+
+/* The module area. As a size container it lets modules use cqw/cqh, which
+   measure the space that is actually free, unlike vw/vh which also count the
+   top bar. 100cqh is exactly the visible height inside the padding. */
+.app-stage {
+  container-type: size;
+}
+
+/* daisyUI buttons default to the page colour and small text. Raise the plain
+   button off the canvas and size the label for a classroom screen. */
+@layer utilities {
+  .btn {
+    --fontsize: 1rem;
+    font-family: var(--font-heading);
+  }
+
+  .btn:not(
+      [class*="btn-ghost"], [class*="btn-outline"], [class*="btn-soft"], [class*="btn-dash"],
+      [class*="btn-link"], [class*="btn-primary"], [class*="btn-secondary"], [class*="btn-accent"],
+      [class*="btn-neutral"], [class*="btn-info"], [class*="btn-success"], [class*="btn-warning"],
+      [class*="btn-error"]
+    ) {
+    --btn-color: light-dark(#ffffff, #364159);
+    --btn-border: var(--color-base-300);
+  }
+
+  .btn-sm {
+    --fontsize: 0.875rem;
+  }
+
+  .btn-lg {
+    --fontsize: 1.2rem;
+  }
+
+  .btn-xl {
+    --fontsize: 1.5rem;
+  }
+}
+
+.input,
+.select,
+.textarea {
+  font-size: 1rem;
+}
+
+/* The large selector radius would make checkboxes look like radio buttons. */
+.checkbox {
+  border-radius: 0.35rem;
+}
+
+/* Primary is tuned as a button fill. As text on dark surfaces it needs to be
+   lighter to stay readable. */
+.dark .text-primary,
+.dark .hover\:text-primary:hover {
+  color: #aab6ff;
+}
+
 html,
 body,
 #root {
@@ -134,6 +268,11 @@ h4 {
 :focus-visible {
   outline: 3px solid var(--color-secondary);
   outline-offset: 2px;
+}
+
+/* Dialogs take focus when they open; a ring around the whole box is noise. */
+[role="dialog"]:focus-visible {
+  outline: none;
 }
 
 @keyframes pop-in {
@@ -163,7 +302,7 @@ h4 {
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -248,7 +387,7 @@ h4 {
 }
 
 .animate-fade-slide-up {
-  animation: fade-slide-up 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fade-slide-up 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-modal-in {

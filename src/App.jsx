@@ -1,32 +1,34 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useAppStore } from "./store/useAppStore";
 import AppShell from "./components/AppShell";
-import TitleBar from "./components/TitleBar";
-import ResizeHandles from "./components/ResizeHandles";
 import UpdateChecker from "./components/UpdateChecker";
 import Dashboard from "./modules/Dashboard";
-import SpinWheel from "./modules/SpinWheel";
-import QuizArena from "./modules/quiz/QuizArena";
-import Timer from "./modules/Timer";
-import ClassList from "./modules/ClassList";
-import NearestThousand from "./modules/NearestThousand";
-import DiceRoller from "./modules/DiceRoller";
-import StiansGame from "./modules/StiansGame";
-import WheelArena from "./modules/wheel/WheelArena";
-import GjetteArena from "./modules/gjette/GjetteArena";
-import TofaktaArena from "./modules/tofakta/TofaktaArena";
-import BombArena from "./modules/bomb/BombArena";
-import HangmanArena from "./modules/hangman/HangmanArena";
-import AdjektivfortellingArena from "./modules/adjektivfortelling/AdjektivfortellingArena";
-import GangemesterArena from "./modules/gangemester/GangemesterArena";
-import NoiseMeterArena from "./modules/noisemeter/NoiseMeterArena";
-import MafiaArena from "./modules/mafia/MafiaArena";
-import ByebyeArena from "./modules/byebye/ByebyeArena";
-import OktplanArena from "./modules/oktplan/OktplanArena";
-import UkasArena from "./modules/ukas/UkasArena";
-import DilemmaArena from "./modules/dilemma/DilemmaArena";
-import NotaterArena from "./modules/notater/NotaterArena";
-import OrdskyTankekartArena from "./modules/ordskytankekart/OrdskyTankekartArena";
+
+// Loaded on first use, so startup does not wait for all 22 modules.
+const SpinWheel = lazy(() => import("./modules/SpinWheel"));
+const QuizArena = lazy(() => import("./modules/quiz/QuizArena"));
+const Timer = lazy(() => import("./modules/Timer"));
+const ClassList = lazy(() => import("./modules/ClassList"));
+const NearestThousand = lazy(() => import("./modules/NearestThousand"));
+const DiceRoller = lazy(() => import("./modules/DiceRoller"));
+const StiansGame = lazy(() => import("./modules/StiansGame"));
+const WheelArena = lazy(() => import("./modules/wheel/WheelArena"));
+const GjetteArena = lazy(() => import("./modules/gjette/GjetteArena"));
+const TofaktaArena = lazy(() => import("./modules/tofakta/TofaktaArena"));
+const BombArena = lazy(() => import("./modules/bomb/BombArena"));
+const HangmanArena = lazy(() => import("./modules/hangman/HangmanArena"));
+const AdjektivfortellingArena = lazy(
+  () => import("./modules/adjektivfortelling/AdjektivfortellingArena"),
+);
+const GangemesterArena = lazy(() => import("./modules/gangemester/GangemesterArena"));
+const NoiseMeterArena = lazy(() => import("./modules/noisemeter/NoiseMeterArena"));
+const MafiaArena = lazy(() => import("./modules/mafia/MafiaArena"));
+const ByebyeArena = lazy(() => import("./modules/byebye/ByebyeArena"));
+const OktplanArena = lazy(() => import("./modules/oktplan/OktplanArena"));
+const UkasArena = lazy(() => import("./modules/ukas/UkasArena"));
+const DilemmaArena = lazy(() => import("./modules/dilemma/DilemmaArena"));
+const NotaterArena = lazy(() => import("./modules/notater/NotaterArena"));
+const OrdskyTankekartArena = lazy(() => import("./modules/ordskytankekart/OrdskyTankekartArena"));
 
 const MODULE_COMPONENTS = {
   dashboard: Dashboard,
@@ -60,18 +62,22 @@ function App() {
   const ActiveComponent = MODULE_COMPONENTS[activeModule] ?? Dashboard;
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme !== "light");
+    const isDark = theme !== "light";
+    document.documentElement.classList.toggle("dark", isDark);
+    document.documentElement.dataset.theme = isDark ? "skool-dark" : "skool-light";
   }, [theme]);
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      <ResizeHandles />
-      <TitleBar />
+    <>
       <AppShell>
-        <ActiveComponent />
+        <Suspense
+          fallback={<span className="loading loading-lg loading-spinner m-auto text-primary" />}
+        >
+          <ActiveComponent />
+        </Suspense>
       </AppShell>
       <UpdateChecker />
-    </div>
+    </>
   );
 }
 

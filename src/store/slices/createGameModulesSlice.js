@@ -226,6 +226,12 @@ export const createGameModulesSlice = (set, get) => ({
         : {}
     ),
 
+  endStiansGame: () =>
+    set((s) => ({
+      stiansGame: { ...s.stiansGame, phase: "ended", review: null },
+      stiansGameUndo: null,
+    })),
+
   resetStiansGameFull: () =>
     set((s) => {
       const g = s.stiansGame;

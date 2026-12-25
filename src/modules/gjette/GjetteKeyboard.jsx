@@ -14,8 +14,8 @@ const ENGLISH_ROWS = [
 ];
 
 const STATUS_CLASSES = {
-  [TILE_STATUS.CORRECT]: "bg-guess-correct text-white",
-  [TILE_STATUS.PRESENT]: "bg-guess-present text-white",
+  [TILE_STATUS.CORRECT]: "bg-guess-correct text-white dark:text-accent-ink",
+  [TILE_STATUS.PRESENT]: "bg-guess-present text-white dark:text-accent-ink",
   [TILE_STATUS.ABSENT]: "bg-guess-absent text-white",
 };
 
@@ -23,43 +23,39 @@ function GjetteKeyboard({ language, letterStatuses, onKey, disabled }) {
   const rows = language === "english" ? ENGLISH_ROWS : NORWEGIAN_ROWS;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex w-full max-w-[120cqh] shrink-0 flex-col gap-[min(0.5rem,1cqh)] @min-[130rem]:w-[45cqw] @min-[130rem]:max-w-none">
       {rows.map((row, r) => (
-        <div key={r} className="flex justify-center gap-1.5">
+        <div key={r} className="flex justify-center gap-[min(0.5rem,0.8cqw)]">
           {row.map((key) => {
-            if (key === "enter" || key === "backspace") {
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onKey(key)}
-                  className="flex min-h-touch min-w-16 cursor-pointer items-center justify-center rounded-xl2 border-2 border-ink/10 bg-surface px-3 font-heading text-sm font-semibold text-ink transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
-                  aria-label={key === "enter" ? "Send inn" : "Slett"}
-                >
-                  {key === "enter" ? (
-                    <CornerDownLeft size={20} aria-hidden="true" />
-                  ) : (
-                    <Delete size={20} aria-hidden="true" />
-                  )}
-                </button>
-              );
-            }
-
+            const isAction = key === "enter" || key === "backspace";
             const status = letterStatuses[key];
             const stateClasses = status
               ? STATUS_CLASSES[status]
-              : "bg-surface text-ink hover:bg-primary/10";
+              : "border border-base-300 bg-base-100 text-ink shadow-clay hover:border-primary";
 
             return (
               <button
                 key={key}
                 type="button"
+                data-game-key
                 disabled={disabled}
+                // Keep focus off the key, so Enter on a real keyboard sends the word.
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onKey(key)}
-                className={`flex min-h-touch min-w-9 cursor-pointer items-center justify-center rounded-xl2 border-2 border-ink/10 px-2 font-heading text-lg font-bold uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${stateClasses}`}
+                aria-label={
+                  key === "enter" ? "Send inn" : key === "backspace" ? "Slett" : undefined
+                }
+                className={`grid h-[max(2.75rem,min(8.5cqh,11cqw))] min-w-0 @min-[130rem]:h-[14cqh] cursor-pointer place-items-center rounded-field font-heading text-[max(1.2rem,min(4.6cqh,5cqw))] font-bold uppercase disabled:cursor-default disabled:opacity-60 ${
+                  isAction ? "flex-[1.6]" : "flex-1"
+                } ${stateClasses}`}
               >
-                {key}
+                {key === "enter" ? (
+                  <CornerDownLeft className="size-[1.2em]" aria-hidden="true" />
+                ) : key === "backspace" ? (
+                  <Delete className="size-[1.2em]" aria-hidden="true" />
+                ) : (
+                  key
+                )}
               </button>
             );
           })}

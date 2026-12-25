@@ -1,18 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Volume2,
-  Plus,
-  X,
-  Play,
-  Trophy,
-  RotateCcw,
-  Settings,
-  MicOff,
-  Timer,
-  Flame,
-} from "lucide-react";
+import { ArrowRight, Flame, MicOff, Play, Plus, RotateCcw, Settings, Trophy, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
+import { usePresenting } from "../../lib/appWindow";
+import ModulePage from "../../components/ui/ModulePage";
+import FitText from "../../components/ui/FitText";
 import {
   ROUND_SECONDS,
   COUNTDOWN_STEPS,
@@ -30,6 +22,8 @@ function micErrorMessage(err) {
   return "Klarte ikke å starte mikrofonen. Prøv igjen.";
 }
 
+const CARD = "rounded-box border border-base-300 bg-base-100 shadow-clay";
+
 function NoiseMeterArena() {
   const noiseMeter = useAppStore((s) => s.noiseMeter);
   const addNoiseMeterTeam = useAppStore((s) => s.addNoiseMeterTeam);
@@ -38,6 +32,8 @@ function NoiseMeterArena() {
   const resetNoiseMeterScores = useAppStore((s) => s.resetNoiseMeterScores);
   const resetNoiseMeterFull = useAppStore((s) => s.resetNoiseMeterFull);
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
+
+  const presenting = usePresenting();
 
   // setup | mic-error | ready | countdown | measuring | result | scoreboard
   const [phase, setPhase] = useState("setup");
@@ -57,6 +53,9 @@ function NoiseMeterArena() {
   const streamRef = useRef(null);
   const dataArrayRef = useRef(null);
   const rafIdRef = useRef(null);
+  // Bumped when a microphone request is no longer wanted, so a late answer
+  // does not leave the microphone on.
+  const micRequestRef = useRef(0);
 
   const sumDbRef = useRef(0);
   const sumScoreRef = useRef(0);
@@ -67,6 +66,7 @@ function NoiseMeterArena() {
   const currentTeam = teams[currentTeamIndex] ?? null;
 
   function teardownAudio() {
+    micRequestRef.current += 1;
     if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
     rafIdRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -81,9 +81,15 @@ function NoiseMeterArena() {
   useEffect(() => teardownAudio, []);
 
   async function startCompetition() {
+    teardownAudio();
+    const request = micRequestRef.current;
     setMicError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (request !== micRequestRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       const audioCtx = new AudioCtx();
       const source = audioCtx.createMediaStreamSource(stream);
@@ -99,6 +105,7 @@ function NoiseMeterArena() {
       setCurrentTeamIndex(0);
       setPhase("ready");
     } catch (err) {
+      if (request !== micRequestRef.current) return;
       setMicError(micErrorMessage(err));
       setPhase("mic-error");
     }
@@ -219,24 +226,23 @@ function NoiseMeterArena() {
 
   const ranked = phase === "scoreboard" ? rankTeams(teams, noiseMeter.scores) : [];
 
+  const inRound = ["ready", "countdown", "measuring", "result"].includes(phase);
+
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-6">
-      <div className="flex w-full items-center justify-between">
-        <h2 className="flex items-center gap-2 font-heading text-2xl font-semibold text-ink">
-          <Volume2 size={26} aria-hidden="true" className="text-primary" />
-          Støymeter
-        </h2>
-        {["ready", "countdown", "measuring", "result"].includes(phase) && (
-          <button
-            type="button"
-            onClick={backToSetup}
-            className="font-body text-sm text-ink/50 underline decoration-dotted hover:text-ink"
-          >
+    <ModulePage
+      title="Støymeter"
+      width={phase === "setup" ? "narrow" : "full"}
+      fill={phase !== "setup"}
+      hideHeader={presenting}
+      actions={
+        inRound && (
+          <button type="button" onClick={backToSetup} className="btn">
+            <X className="size-5" aria-hidden="true" />
             Avbryt konkurranse
           </button>
-        )}
-      </div>
-
+        )
+      }
+    >
       {phase === "setup" && (
         <SetupScreen
           teams={teams}
@@ -249,194 +255,163 @@ function NoiseMeterArena() {
       )}
 
       {phase === "mic-error" && (
-        <div className="flex w-full flex-col items-center gap-5 rounded-xl2 border-2 border-destructive/30 bg-destructive/5 p-8 text-center shadow-clay">
-          <MicOff size={40} aria-hidden="true" className="text-destructive" />
-          <p className="font-body text-base text-ink">{micError}</p>
-          <button
-            type="button"
-            onClick={startCompetition}
-            className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-          >
-            Prøv igjen
-          </button>
-          <button
-            type="button"
-            onClick={() => setPhase("setup")}
-            className="font-body text-sm text-ink/50 underline decoration-dotted hover:text-ink"
-          >
-            Tilbake til lagoppsett
-          </button>
+        <div className={`m-auto flex max-w-2xl flex-col items-center gap-5 p-8 text-center ${CARD}`}>
+          <MicOff className="size-14 text-error" aria-hidden="true" />
+          <p className="text-xl">{micError}</p>
+          <div className="flex flex-wrap justify-center gap-3">
+            <button type="button" onClick={() => setPhase("setup")} className="btn btn-lg">
+              Tilbake til lagene
+            </button>
+            <button type="button" onClick={startCompetition} className="btn btn-lg btn-primary">
+              Prøv igjen
+            </button>
+          </div>
         </div>
       )}
 
       {phase === "ready" && currentTeam && (
-        <div className="flex w-full flex-col items-center gap-6 rounded-xl2 border-2 border-ink/10 bg-surface p-10 text-center shadow-clay">
-          <p className="font-body text-base text-ink/70">Neste lag</p>
-          <p className="font-heading text-4xl font-bold text-ink">{currentTeam.name}</p>
+        <div className={`flex min-h-0 flex-1 flex-col items-center gap-5 p-6 ${CARD}`}>
+          <p className="shrink-0 text-2xl text-ink-muted">
+            Lag {currentTeamIndex + 1} av {teams.length}
+          </p>
+          <div className="min-h-0 w-full flex-1 text-primary">
+            <FitText maxRatio={0.6}>{currentTeam.name}</FitText>
+          </div>
           <button
             type="button"
             onClick={beginCountdown}
-            className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 bg-primary px-8 py-4 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
+            className="btn min-w-60 shrink-0 text-2xl btn-xl btn-primary"
           >
-            <Play size={22} aria-hidden="true" />
-            Klar? Start!
+            <Play className="size-7" aria-hidden="true" />
+            Start
           </button>
         </div>
       )}
 
       {phase === "countdown" && currentTeam && (
-        <div className="flex w-full flex-col items-center gap-6 rounded-xl2 border-2 border-ink/10 bg-surface p-10 text-center shadow-clay">
-          <p className="font-body text-lg text-ink/70">{currentTeam.name}</p>
-          <p
-            key={countdownStep}
-            className={`animate-pop-in font-heading font-bold ${
-              countdownStep === COUNTDOWN_STEPS.length - 1
-                ? "text-7xl text-destructive"
-                : "text-6xl text-ink"
+        <div className={`flex min-h-0 flex-1 flex-col items-center gap-5 p-6 ${CARD}`}>
+          <p className="shrink-0 font-heading text-3xl font-bold">{currentTeam.name}</p>
+          <div
+            className={`min-h-0 w-full flex-1 ${
+              countdownStep === COUNTDOWN_STEPS.length - 1 ? "text-accent-coral-ink" : "text-primary"
             }`}
           >
-            {COUNTDOWN_STEPS[countdownStep]?.label}
-          </p>
+            <FitText key={countdownStep} maxRatio={0.9} className="animate-pop-in">
+              {COUNTDOWN_STEPS[countdownStep]?.label}
+            </FitText>
+          </div>
         </div>
       )}
 
       {phase === "measuring" && currentTeam && (
-        <div className="flex w-full flex-col items-center gap-6 rounded-xl2 border-2 border-destructive/40 bg-destructive/5 p-8 shadow-clay">
-          {/* Header & 6-sekunders nedtellingsklokke */}
-          <div className="flex w-full items-center justify-between">
-            <div>
-              <p className="font-heading text-2xl font-bold text-ink">{currentTeam.name}</p>
-              <p className="font-body text-xs text-ink/60">Bråk løs! Måler snitt-støy i 6 sekunder</p>
-            </div>
-            <div className="flex items-center gap-2 rounded-xl2 bg-destructive/15 px-4 py-2 text-destructive border-2 border-destructive/30 animate-pulse">
-              <Timer size={24} />
-              <span className="font-heading text-2xl font-bold">{remainingSeconds}s</span>
-            </div>
+        <div className={`flex min-h-0 flex-1 flex-col gap-5 p-6 ${CARD}`}>
+          <div className="flex shrink-0 items-center justify-between gap-4">
+            <p className="min-w-0 truncate font-heading text-4xl font-bold">{currentTeam.name}</p>
+            <p className="shrink-0 rounded-box bg-accent-coral px-5 py-2 font-heading text-4xl font-bold text-accent-ink tabular-nums">
+              {remainingSeconds} s
+            </p>
           </div>
-
-          {/* Visuell lydmåler / nivålinje */}
-          <div className="h-14 w-full overflow-hidden rounded-xl2 border-2 border-ink/10 bg-ink/5 relative">
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden [container-type:size]">
+            <p className="font-heading text-[min(28cqw,72cqh)] leading-none font-extrabold text-primary tabular-nums">
+              {liveMetrics.db}
+              <span className="ml-[0.15em] text-[0.4em]">dB</span>
+            </p>
+            <p className="text-[min(4cqw,10cqh)] font-semibold">{liveMetrics.label}</p>
+          </div>
+          {/* The colours span the whole track; the cover hides what is not reached. */}
+          <div className="relative h-20 shrink-0 overflow-hidden rounded-box bg-linear-to-r from-accent-lime via-accent-gold to-error">
             <div
-              className="h-full rounded-xl2 bg-gradient-to-r from-primary via-accent-gold to-destructive transition-[width] duration-75 ease-out"
-              style={{ width: `${liveMetrics.score}%` }}
+              className="absolute inset-y-0 right-0 bg-base-300 transition-[width] duration-75 ease-out"
+              style={{ width: `${100 - liveMetrics.score}%` }}
             />
           </div>
-
-          {/* Sanntids dB-tall & statusbeskrivelse */}
-          <div className="flex flex-col items-center gap-1">
-            <div className="flex items-baseline gap-1">
-              <span className="font-heading text-6xl font-extrabold text-destructive">{liveMetrics.db}</span>
-              <span className="font-heading text-2xl font-bold text-destructive/80">dB</span>
-            </div>
-            <p className="font-body text-base font-semibold text-ink/80">{liveMetrics.label}</p>
-          </div>
-
-          {/* Underveis-statistikk */}
-          <div className="grid w-full grid-cols-2 gap-4 rounded-xl2 bg-surface p-4 border-2 border-ink/10 text-center shadow-sm">
-            <div>
-              <p className="font-body text-xs text-ink/60 uppercase tracking-wider font-semibold">Snitt hittil (Vinnerkrav)</p>
-              <p className="font-heading text-2xl font-bold text-primary">{runningAvgDb} dB</p>
-            </div>
-            <div>
-              <p className="font-body text-xs text-ink/60 uppercase tracking-wider font-semibold flex items-center justify-center gap-1">
-                <Flame size={14} className="text-destructive" /> Maks-topp
-              </p>
-              <p className="font-heading text-2xl font-bold text-ink">{peakDbRef.current || liveMetrics.db} dB</p>
-            </div>
+          <div className="flex shrink-0 flex-wrap justify-center gap-x-12 gap-y-2 text-2xl">
+            <p>
+              Snitt hittil <strong className="tabular-nums">{runningAvgDb} dB</strong>
+            </p>
+            <p className="flex items-center gap-2">
+              <Flame className="size-6 text-accent-coral-ink" aria-hidden="true" />
+              Høyeste{" "}
+              <strong className="tabular-nums">{peakDbRef.current || liveMetrics.db} dB</strong>
+            </p>
           </div>
         </div>
       )}
 
       {phase === "result" && currentTeam && (
-        <div className="flex w-full flex-col items-center gap-6 rounded-xl2 border-2 border-ink/10 bg-surface p-10 text-center shadow-clay animate-modal-in">
-          <p className="font-body text-base font-medium text-ink/70">Resultat for {currentTeam.name}</p>
-
-          <div className="flex flex-col items-center gap-1 rounded-xl2 bg-primary/10 border-2 border-primary/30 px-8 py-6 w-full">
-            <p className="font-body text-xs uppercase tracking-wider font-bold text-primary">Gjennomsnittlig støynivå (Vinnermål)</p>
-            <div className="flex items-baseline gap-2">
-              <span className="font-heading text-6xl font-extrabold text-primary">{lastResult.avgDb}</span>
-              <span className="font-heading text-3xl font-bold text-primary/80">dB</span>
-            </div>
+        <div className={`flex min-h-0 flex-1 flex-col items-center gap-5 p-6 text-center ${CARD}`}>
+          <p className="shrink-0 font-heading text-4xl font-bold">{currentTeam.name}</p>
+          <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-box bg-primary text-primary-content [container-type:size]">
+            <p className="animate-pop-in font-heading text-[min(28cqw,70cqh)] leading-none font-extrabold tabular-nums">
+              {lastResult.avgDb}
+              <span className="ml-[0.15em] text-[0.4em]">dB</span>
+            </p>
+            <p className="text-[min(4cqw,10cqh)] font-semibold">i snitt</p>
           </div>
-
-          <div className="flex items-center justify-between w-full rounded-xl2 border-2 border-ink/10 px-6 py-3 bg-ink/5 font-body">
-            <span className="text-ink/70 text-sm font-medium">Høyeste enkeltnotering (Maks)</span>
-            <span className="font-heading text-lg font-bold text-ink">{lastResult.peakDb} dB</span>
-          </div>
-
+          <p className="shrink-0 text-2xl">
+            Høyeste måling <strong>{lastResult.peakDb} dB</strong>
+          </p>
           <button
             type="button"
             onClick={goToNextTeam}
-            className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 bg-primary px-8 py-4 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] w-full"
+            className="btn min-w-60 shrink-0 text-2xl btn-xl btn-primary"
           >
-            {currentTeamIndex + 1 < teams.length ? "Neste lag →" : "Se resultater 🏆"}
+            {currentTeamIndex + 1 < teams.length ? (
+              <>
+                Neste lag
+                <ArrowRight className="size-7" aria-hidden="true" />
+              </>
+            ) : (
+              <>
+                <Trophy className="size-7" aria-hidden="true" />
+                Se resultatene
+              </>
+            )}
           </button>
         </div>
       )}
 
       {phase === "scoreboard" && (
-        <div className="flex w-full flex-col items-center gap-5 rounded-xl2 border-2 border-ink/10 bg-surface p-8 shadow-clay animate-modal-in">
-          <Trophy size={48} aria-hidden="true" className="text-accent-gold-ink" />
-          <div className="text-center">
-            <p className="font-heading text-2xl font-bold text-ink">Endelige resultater</p>
-            <p className="font-body text-xs text-ink/60">Rangert etter gjennomsnittlig støynivå (dB) over 6 sekunder</p>
+        <div className="flex min-h-0 flex-1 flex-col gap-5">
+          <div className={`flex min-h-0 flex-1 flex-col gap-4 p-6 ${CARD}`}>
+            <div className="shrink-0">
+              <h2 className="font-heading text-3xl font-bold">Resultater</h2>
+              <p className="text-lg text-ink-muted">Høyest snitt over {ROUND_SECONDS} sekunder vinner.</p>
+            </div>
+            <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+              {ranked.map((team) => (
+                <li
+                  key={team.id}
+                  className={`flex max-h-40 min-h-20 flex-1 items-center gap-5 rounded-box px-5 font-heading text-3xl font-bold ${
+                    team.rank === 1 ? "bg-accent-gold text-accent-ink" : "bg-base-200"
+                  }`}
+                >
+                  <span className="w-10 shrink-0 tabular-nums">{team.rank}.</span>
+                  <span className="min-w-0 flex-1 truncate">{team.name}</span>
+                  {team.rank === 1 && <Trophy className="size-9 shrink-0" aria-hidden="true" />}
+                  <span className="shrink-0 text-right">
+                    <span className="block tabular-nums">{team.avgDb} dB</span>
+                    <span className="block font-body text-lg font-normal">
+                      Høyeste {team.peakDb} dB
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
           </div>
-
-          <div className="flex w-full flex-col gap-3">
-            {ranked.map((team) => (
-              <div
-                key={team.id}
-                className={`flex items-center justify-between rounded-xl2 border-2 px-5 py-4 ${
-                  team.rank === 1
-                    ? "border-accent-gold bg-accent-gold/20 shadow-sm"
-                    : "border-ink/10"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className="font-heading text-xl font-bold text-ink/40 w-6">#{team.rank}</span>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-heading text-lg font-bold text-ink">{team.name}</span>
-                      {team.rank === 1 && (
-                        <Trophy size={20} aria-hidden="true" className="text-accent-gold-ink" />
-                      )}
-                    </div>
-                    <span className="font-body text-xs text-ink/60">Maks-topp: {team.peakDb} dB</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-col items-end">
-                  <div className="flex items-baseline gap-1">
-                    <span className="font-heading text-2xl font-extrabold text-primary">{team.avgDb}</span>
-                    <span className="font-heading text-sm font-bold text-primary/80">dB</span>
-                  </div>
-                  <span className="font-body text-[10px] uppercase font-bold text-primary/70">Snitt-støy</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-2 flex w-full flex-col gap-3">
-            <button
-              type="button"
-              onClick={playAgain}
-              className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-            >
-              <RotateCcw size={20} aria-hidden="true" />
-              Spill igjen
+          <div className="flex shrink-0 flex-wrap justify-center gap-3">
+            <button type="button" onClick={newSetup} className="btn btn-xl">
+              <Settings className="size-6" aria-hidden="true" />
+              Nye lag
             </button>
-            <button
-              type="button"
-              onClick={newSetup}
-              className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-colors hover:bg-ink/5"
-            >
-              <Settings size={20} aria-hidden="true" />
-              Nytt lagoppsett
+            <button type="button" onClick={playAgain} className="btn btn-xl btn-primary">
+              <RotateCcw className="size-6" aria-hidden="true" />
+              Spill igjen
             </button>
           </div>
         </div>
       )}
-    </div>
+    </ModulePage>
   );
 }
 
@@ -444,63 +419,58 @@ function SetupScreen({ teams, teamNameInput, setTeamNameInput, onAddTeam, onRemo
   const canStart = teams.length >= 2;
 
   return (
-    <div className="flex w-full flex-col gap-6 rounded-xl2 border-2 border-ink/10 bg-surface p-6 shadow-clay">
-      <div>
-        <p className="mb-2 font-heading text-base font-semibold text-ink">Lag</p>
-        <form onSubmit={onAddTeam} className="flex gap-2">
-          <input
-            type="text"
-            value={teamNameInput}
-            onChange={(e) => setTeamNameInput(e.target.value)}
-            placeholder="Navn på lag"
-            autoComplete="off"
-            aria-label="Navn på lag"
-            className="min-h-touch flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2 font-body text-base text-ink"
-          />
-          <button
-            type="submit"
-            disabled={!teamNameInput.trim()}
-            className="flex min-h-touch cursor-pointer items-center justify-center gap-1 rounded-xl2 bg-primary px-4 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Plus size={20} aria-hidden="true" />
-            Legg til
-          </button>
-        </form>
-      </div>
+    <div className={`flex flex-col gap-6 p-6 ${CARD}`}>
+      <p className="text-lg">
+        Lagene bråker etter tur i {ROUND_SECONDS} sekunder. Laget med høyest snitt vinner.
+      </p>
+      <form onSubmit={onAddTeam} className="flex gap-2">
+        <input
+          type="text"
+          value={teamNameInput}
+          onChange={(e) => setTeamNameInput(e.target.value)}
+          placeholder="Navn på lag"
+          autoComplete="off"
+          aria-label="Navn på lag"
+          className="input min-w-0 flex-1 input-lg"
+        />
+        <button type="submit" disabled={!teamNameInput.trim()} className="btn btn-lg">
+          <Plus className="size-5" aria-hidden="true" />
+          Legg til
+        </button>
+      </form>
 
       {teams.length > 0 && (
-        <div className="flex flex-col gap-2">
+        <ul className="grid gap-2 @min-[50rem]:grid-cols-2">
           {teams.map((team) => (
-            <div
+            <li
               key={team.id}
-              className="flex items-center justify-between rounded-xl2 border-2 border-ink/10 px-4 py-2"
+              className="flex items-center justify-between gap-2 rounded-field bg-base-200 py-1 pr-1 pl-4 text-lg"
             >
-              <span className="font-body text-base text-ink">{team.name}</span>
+              <span className="min-w-0 truncate">{team.name}</span>
               <button
                 type="button"
                 onClick={() => onRemoveTeam(team.id)}
                 aria-label={`Fjern ${team.name}`}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-ink/40 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                className="btn btn-square btn-ghost hover:text-error"
               >
-                <X size={18} aria-hidden="true" />
+                <X className="size-5" aria-hidden="true" />
               </button>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
 
       <button
         type="button"
         onClick={onStart}
         disabled={!canStart}
-        className="flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-xl2 bg-primary px-8 py-4 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+        className="btn text-2xl btn-xl btn-primary"
       >
+        <Play className="size-7" aria-hidden="true" />
         Start konkurranse
       </button>
       {!canStart && (
-        <p className="text-center font-body text-sm text-ink/50">
-          Legg til minst 2 lag for å starte.
-        </p>
+        <p className="text-center text-lg text-ink-muted">Legg til minst to lag for å starte.</p>
       )}
     </div>
   );

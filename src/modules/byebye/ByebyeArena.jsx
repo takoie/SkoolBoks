@@ -1,36 +1,41 @@
 import { useState, useEffect, useRef } from "react";
 import {
-  Sparkles,
-  RefreshCw,
-  Plus,
-  Trash2,
-  Users,
-  Palette,
-  Calendar,
-  Type,
   Bike,
-  Smile,
-  CheckCircle2,
+  Calendar,
+  History,
+  Palette,
+  Plus,
+  RotateCcw,
   Settings,
-  X,
-  PartyPopper,
   Shuffle,
+  Smile,
+  Trash2,
+  Type,
+  Users,
 } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
 import { fireConfetti } from "../../lib/confetti";
+import { usePresenting } from "../../lib/appWindow";
+import { remainingNames } from "../../lib/drawNames";
+import { ACCENT_FILL } from "../../lib/accents";
+import Modal from "../../components/ui/Modal";
+import ModulePage from "../../components/ui/ModulePage";
+import FitText from "../../components/ui/FitText";
+
+const NO_CLASS = { name: "Min klasse", students: [] };
 
 const COLORS = [
-  { name: "Rødt", hex: "#ef4444", bg: "bg-red-500", text: "text-red-500" },
-  { name: "Blått", hex: "#3b82f6", bg: "bg-blue-500", text: "text-blue-500" },
-  { name: "Grønt", hex: "#10b981", bg: "bg-emerald-500", text: "text-emerald-500" },
-  { name: "Gult", hex: "#eab308", bg: "bg-yellow-400", text: "text-yellow-500" },
-  { name: "Svart", hex: "#1f2937", bg: "bg-gray-800", text: "text-gray-800" },
-  { name: "Hvitt", hex: "#f3f4f6", bg: "bg-slate-200", text: "text-slate-700" },
-  { name: "Rosa", hex: "#ec4899", bg: "bg-pink-500", text: "text-pink-500" },
-  { name: "Lilla", hex: "#a855f7", bg: "bg-purple-500", text: "text-purple-500" },
-  { name: "Oransje", hex: "#f97316", bg: "bg-orange-500", text: "text-orange-500" },
-  { name: "Grått", hex: "#6b7280", bg: "bg-gray-500", text: "text-gray-500" },
+  { name: "Rødt", hex: "#ef4444" },
+  { name: "Blått", hex: "#3b82f6" },
+  { name: "Grønt", hex: "#10b981" },
+  { name: "Gult", hex: "#eab308" },
+  { name: "Svart", hex: "#1f2937" },
+  { name: "Hvitt", hex: "#f3f4f6" },
+  { name: "Rosa", hex: "#ec4899" },
+  { name: "Lilla", hex: "#a855f7" },
+  { name: "Oransje", hex: "#f97316" },
+  { name: "Grått", hex: "#6b7280" },
 ];
 
 const MONTHS = [
@@ -58,19 +63,18 @@ const TRAVEL_MODES = [
 ];
 
 const CATEGORY_OPTIONS = [
-  { id: "all", label: "Alt tilfeldig!", icon: Shuffle, color: "bg-indigo-500" },
-  { id: "color", label: "Klesfarger", icon: Palette, color: "bg-pink-500", total: COLORS.length },
-  { id: "birthday", label: "Bursdagsmåned", icon: Calendar, color: "bg-purple-500", total: MONTHS.length },
-  { id: "letter", label: "Navnebokstav", icon: Type, color: "bg-blue-500", total: ALPHABET.length },
-  { id: "travel", label: "Reisemåte", icon: Bike, color: "bg-emerald-500", total: TRAVEL_MODES.length },
-  { id: "students", label: "Elevnavn", icon: Users, color: "bg-teal-500" },
-  { id: "custom", label: "Egne regler", icon: Smile, color: "bg-orange-500" },
+  { id: "all", label: "Alt tilfeldig!", icon: Shuffle, accent: "primary" },
+  { id: "color", label: "Klesfarger", icon: Palette, accent: "fuchsia", total: COLORS.length },
+  { id: "birthday", label: "Bursdagsmåned", icon: Calendar, accent: "violet", total: MONTHS.length },
+  { id: "letter", label: "Navnebokstav", icon: Type, accent: "sky", total: ALPHABET.length },
+  { id: "travel", label: "Reisemåte", icon: Bike, accent: "green", total: TRAVEL_MODES.length },
+  { id: "students", label: "Elevnavn", icon: Users, accent: "teal" },
+  { id: "custom", label: "Egne regler", icon: Smile, accent: "peach" },
 ];
 
 export default function ByebyeArena() {
-  const activeClass = useAppStore(
-    (s) => s.classes[s.activeClassId] ?? { name: "Min klasse", students: [] }
-  );
+  const activeClassId = useAppStore((s) => s.activeClassId);
+  const activeClass = useAppStore((s) => s.classes[s.activeClassId] ?? NO_CLASS);
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
 
   const customRules = useAppStore((s) => s.byebyeCustomRules);
@@ -81,7 +85,7 @@ export default function ByebyeArena() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [studentBatchSize, setStudentBatchSize] = useState(1);
   const [isSpinning, setIsSpinning] = useState(false);
-  const [displayText, setDisplayText] = useState("Trykk 'Trekk' for å starte!");
+  const [displayText, setDisplayText] = useState("Hvem får gå først?");
   const [currentResult, setCurrentResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [drawnStudents, setDrawnStudents] = useState([]);
@@ -94,12 +98,12 @@ export default function ByebyeArena() {
   });
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [newRuleInput, setNewRuleInput] = useState("");
+  const [showHistory, setShowHistory] = useState(true);
   const animationRef = useRef(null);
+  const presenting = usePresenting();
 
   // Available students in active class that have not been drawn yet
-  const remainingStudents = activeClass.students.filter(
-    (name) => !drawnStudents.includes(name)
-  );
+  const remainingStudents = remainingNames(activeClass.students, drawnStudents);
 
   function generateRandomOption(cat, isFinal = false, currentDrawn = drawnItems) {
     let effectiveCat = cat;
@@ -183,7 +187,7 @@ export default function ByebyeArena() {
       if (remainingStudents.length === 0) {
         return {
           category: "Elevnavn",
-          text: "Alle elever i klasselisten har fått gå hjem! 🎉",
+          text: "Alle elever i klasselisten har fått gå hjem!",
           isDone: true,
         };
       }
@@ -232,7 +236,7 @@ export default function ByebyeArena() {
     if (isSpinning) return;
 
     if (selectedCategory === "students" && remainingStudents.length === 0) {
-      setDisplayText("Alle elever i klassen har dratt hjem! 🥳");
+      setDisplayText("Alle elever i klassen har fått gå hjem!");
       return;
     }
 
@@ -312,11 +316,13 @@ export default function ByebyeArena() {
     runCycle();
   }
 
+  // Drawn names belong to one class. Also stops a draw still running when the
+  // class changes or the module closes.
   useEffect(() => {
-    return () => {
-      if (animationRef.current) clearTimeout(animationRef.current);
-    };
-  }, []);
+    setDrawnStudents([]);
+    setIsSpinning(false);
+    return () => clearTimeout(animationRef.current);
+  }, [activeClassId]);
 
   function handleResetSession() {
     setHistory([]);
@@ -329,7 +335,7 @@ export default function ByebyeArena() {
       custom: [],
     });
     setCurrentResult(null);
-    setDisplayText("Start ny trekning!");
+    setDisplayText("Hvem får gå først?");
   }
 
   function handleAddRule(e) {
@@ -349,307 +355,227 @@ export default function ByebyeArena() {
     return 0;
   }
 
+  const landed = currentResult && !isSpinning && displayText === currentResult.text;
+
   return (
-    <div className="flex h-full w-full flex-col gap-4 overflow-hidden p-4 md:p-6">
-      {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-ink/10 bg-surface px-6 py-3.5 shadow-clay shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-orange-500 text-white shadow-md">
-            <PartyPopper size={24} />
-          </div>
-          <div>
-            <h1 className="font-heading text-2xl font-bold text-ink">Byebye!</h1>
-            <p className="font-body text-sm text-ink/70">
-              Rydd opp, still opp, og sjekk hvem som får gå hjem i dag!
-            </p>
+    <ModulePage
+      title="Byebye!"
+      width="full"
+      fill
+      hideHeader={presenting}
+      actions={
+        <>
+          <button type="button" onClick={() => setShowSettingsModal(true)} className="btn">
+            <Settings className="size-5" aria-hidden="true" />
+            Egne regler ({customRules.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowHistory((v) => !v)}
+            aria-expanded={showHistory}
+            className="btn"
+          >
+            <History className="size-5" aria-hidden="true" />
+            {showHistory ? "Skjul historikk" : "Vis historikk"}
+          </button>
+        </>
+      }
+      className="gap-5 @min-[60rem]:flex-row"
+    >
+      {!presenting && (
+        <div className="flex shrink-0 flex-wrap gap-2 overflow-y-auto @min-[60rem]:w-60 @min-[60rem]:flex-col @min-[60rem]:flex-nowrap">
+          {CATEGORY_OPTIONS.map((cat) => {
+            const Icon = cat.icon;
+            const isSelected = selectedCategory === cat.id;
+            const count = getCategoryDrawnCount(cat.id);
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.id)}
+                disabled={isSpinning}
+                aria-pressed={isSelected}
+                className={`flex cursor-pointer items-center gap-3 rounded-box border-2 bg-base-100 p-2 pr-4 text-left transition-colors disabled:cursor-default ${
+                  isSelected ? "border-primary" : "border-base-300 hover:border-primary"
+                }`}
+              >
+                <span
+                  className={`flex size-11 shrink-0 items-center justify-center rounded-field ${ACCENT_FILL[cat.accent]}`}
+                >
+                  <Icon className="size-6" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-heading text-lg leading-tight font-bold">
+                    {cat.label}
+                  </span>
+                  {count > 0 && (
+                    <span className="block text-ink-muted">
+                      {count}
+                      {cat.total ? ` av ${cat.total}` : ""} trukket
+                    </span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+
+          {selectedCategory === "students" && (
+            <div className="flex flex-col gap-2 p-2">
+              <span className="text-lg">
+                {remainingStudents.length} av {activeClass.students.length} igjen. Antall om gangen:
+              </span>
+              <div className="join">
+                {[1, 2, 3].map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setStudentBatchSize(num)}
+                    disabled={isSpinning}
+                    aria-pressed={studentBatchSize === num}
+                    className={`btn join-item flex-1 ${studentBatchSize === num ? "btn-secondary" : ""}`}
+                  >
+                    {num}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5">
+        <div
+          aria-live={isSpinning ? "off" : "polite"}
+          className={`flex min-h-0 flex-1 flex-col gap-4 rounded-box border p-[min(3cqw,4cqh)] shadow-clay ${
+            landed
+              ? "border-primary bg-primary text-primary-content"
+              : "border-base-300 bg-base-100 text-primary"
+          }`}
+        >
+          <p className="flex h-10 shrink-0 items-center justify-center gap-3 text-2xl font-semibold">
+            {landed && currentResult.colorHex && (
+              <span
+                className="size-9 rounded-full border-2 border-primary-content"
+                style={{ backgroundColor: currentResult.colorHex }}
+                aria-hidden="true"
+              />
+            )}
+            {landed && currentResult.category}
+          </p>
+          <div className="min-h-0 flex-1">
+            <FitText
+              hold={isSpinning}
+              maxRatio={landed || isSpinning ? 0.6 : 0.3}
+              className={landed ? "animate-pop-in" : ""}
+            >
+              {displayText}
+            </FitText>
           </div>
         </div>
 
         <button
           type="button"
-          onClick={() => setShowSettingsModal(true)}
-          className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-ink/10 bg-surface px-4 py-2 font-heading text-sm font-semibold text-ink shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5"
+          disabled={isSpinning}
+          onClick={startSpin}
+          className="btn mx-auto min-w-72 shrink-0 text-2xl btn-xl btn-primary"
         >
-          <Settings size={18} />
-          Egne regler ({customRules.length})
+          <Shuffle className="size-7" aria-hidden="true" />
+          {isSpinning ? "Trekker…" : "Trekk hvem som får gå"}
         </button>
       </div>
 
-      {/* Main 3-Column Layout: Left Category Panel (Ultra-compact / text wrap), Center Hero Card, Right Log & Class */}
-      <div className="grid flex-1 grid-cols-1 gap-4 overflow-hidden lg:grid-cols-12">
-        {/* LEFT SIDEBAR: Ultra-compact Vertical Category List (2 cols) */}
-        <div className="flex flex-col gap-2 rounded-2xl border-2 border-ink/10 bg-surface p-3 shadow-clay overflow-y-auto lg:col-span-2">
-          <div className="flex items-center justify-between border-b border-ink/10 pb-2">
-            <h2 className="font-heading text-xs font-bold uppercase tracking-wider text-ink/60">
-              Kategori
-            </h2>
-            <span className="font-body text-[10px] text-ink/50">Duplikatfri</span>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            {CATEGORY_OPTIONS.map((cat) => {
-              const Icon = cat.icon;
-              const isSelected = selectedCategory === cat.id;
-              const count = getCategoryDrawnCount(cat.id);
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl border-2 p-2.5 text-left transition-all ${
-                    isSelected
-                      ? "border-primary bg-primary/10 text-primary shadow-sm ring-2 ring-primary/20"
-                      : "border-ink/10 bg-surface text-ink hover:border-primary/40 hover:bg-ink/5"
-                  }`}
-                >
-                  <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${cat.color} text-white shadow-xs`}
-                  >
-                    <Icon size={17} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-heading text-sm font-bold leading-tight whitespace-normal break-words">
-                      {cat.label}
-                    </p>
-                    {count > 0 && (
-                      <p className="font-body text-xs font-semibold text-ink/60 leading-none mt-0.5">
-                        {count} {cat.total ? `/ ${cat.total}` : ""}
-                      </p>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {selectedCategory === "students" && (
-            <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-teal-500/30 bg-teal-500/10 p-2">
-              <div className="flex items-center gap-1.5">
-                <Users size={14} className="text-teal-600 shrink-0" />
-                <span className="font-heading text-xs font-semibold text-teal-900 leading-tight whitespace-normal break-words">
-                  {activeClass.name} (Igjen: {remainingStudents.length})
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-1 pt-1">
-                <span className="font-body text-[10px] font-medium text-teal-800">
-                  Antall:
-                </span>
-                <div className="flex gap-1">
-                  {[1, 2, 3].map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => setStudentBatchSize(num)}
-                      className={`h-6 w-6 cursor-pointer rounded-md border text-[11px] font-bold transition-all ${
-                        studentBatchSize === num
-                          ? "border-teal-600 bg-teal-600 text-white"
-                          : "border-teal-300 bg-white text-teal-800 hover:bg-teal-50"
-                      }`}
-                    >
-                      {num}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* CENTER HERO DISPLAY CARD (6 cols) */}
-        <div className="relative flex flex-col items-center justify-center rounded-3xl border-4 border-primary/40 bg-gradient-to-b from-primary/15 via-surface to-surface p-6 md:p-10 text-center shadow-clay lg:col-span-6 overflow-hidden">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/15 px-5 py-2 font-heading text-xs font-bold uppercase tracking-wider text-primary shadow-xs">
-            <Sparkles size={16} />
-            {currentResult?.category || "Klar for trekking"}
-          </div>
-
-          <div className="my-auto max-w-xl py-6">
-            <p
-              className={`font-heading text-3xl font-black transition-all md:text-5xl lg:text-6xl ${
-                isSpinning
-                  ? "scale-95 text-primary animate-pulse blur-[0.5px]"
-                  : "scale-100 text-ink"
-              }`}
-            >
-              {displayText}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={isSpinning}
-            onClick={startSpin}
-            className={`mt-auto flex cursor-pointer items-center gap-3.5 rounded-2xl border-b-4 border-primary-dark bg-primary px-10 py-5 font-heading text-2xl font-extrabold text-white shadow-xl transition-all hover:brightness-110 active:translate-y-1 active:border-b-0 ${
-              isSpinning ? "cursor-not-allowed opacity-75" : ""
-            }`}
-          >
-            <RefreshCw size={30} className={isSpinning ? "animate-spin" : ""} />
-            {isSpinning ? "Trekker..." : "Trekk hvem som kan gå!"}
-          </button>
-        </div>
-
-        {/* RIGHT SIDEBAR: History & Active Class (4 cols) */}
-        <div className="flex flex-col gap-4 overflow-hidden lg:col-span-4">
-          {/* History log */}
-          <div className="flex flex-1 flex-col rounded-2xl border-2 border-ink/10 bg-surface p-4 shadow-clay overflow-hidden">
-            <div className="mb-3 flex items-center justify-between border-b border-ink/10 pb-2">
-              <h2 className="font-heading text-xs font-bold uppercase tracking-wider text-ink/60">
-                Trukket i dag ({history.length})
-              </h2>
-              {history.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleResetSession}
-                  className="flex cursor-pointer items-center gap-1 font-heading text-xs font-semibold text-red-500 hover:underline"
-                >
-                  <RefreshCw size={12} />
-                  Nullstill
-                </button>
-              )}
-            </div>
-
-            {history.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center p-4 text-center text-ink/40">
-                <PartyPopper size={32} className="mb-2 opacity-50" />
-                <p className="font-body text-xs">
-                  Ingen har fått gå hjem ennå.
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-1">
-                {history.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-start gap-2.5 rounded-xl border border-ink/10 bg-surface-dark/40 p-3 shadow-xs"
-                  >
-                    <CheckCircle2
-                      size={16}
-                      className="mt-0.5 shrink-0 text-emerald-500"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between font-heading text-[11px] font-bold text-ink/50">
-                        <span className="truncate">{item.category}</span>
-                        <span>{item.time}</span>
-                      </div>
-                      <p className="font-body text-xs font-semibold text-ink leading-tight">
-                        {item.text}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+      {showHistory && !presenting && (
+        <aside className="flex max-h-[35%] min-h-0 w-full shrink-0 flex-col gap-3 rounded-box border border-base-300 bg-base-100 p-5 shadow-clay @min-[60rem]:max-h-none @min-[60rem]:w-80 @min-[120rem]:w-[32rem]">
+          <div className="flex min-h-11 shrink-0 items-center justify-between gap-2">
+            <h2 className="font-heading text-xl font-bold">Trukket i dag</h2>
+            {history.length > 0 && (
+              <button
+                type="button"
+                onClick={handleResetSession}
+                disabled={isSpinning}
+                className="btn btn-ghost"
+              >
+                <RotateCcw className="size-5" aria-hidden="true" />
+                Nullstill
+              </button>
             )}
           </div>
-
-          {/* Active Class Student List */}
-          {activeClass.students.length > 0 && (
-            <div className="flex h-44 flex-col rounded-2xl border-2 border-ink/10 bg-surface p-4 shadow-clay overflow-hidden">
-              <h2 className="mb-2 font-heading text-xs font-bold uppercase tracking-wider text-ink/60">
-                Klasseliste ({activeClass.name})
-              </h2>
-
-              <div className="flex flex-wrap gap-1.5 overflow-y-auto pr-1">
-                {activeClass.students.map((student) => {
-                  const isGone = drawnStudents.includes(student);
-                  return (
-                    <span
-                      key={student}
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-heading text-xs font-semibold ${
-                        isGone
-                          ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 line-through opacity-70"
-                          : "border border-ink/10 bg-ink/5 text-ink"
-                      }`}
-                    >
-                      {student}
-                      {isGone && <CheckCircle2 size={12} />}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
+          {history.length === 0 ? (
+            <p className="text-lg text-ink-muted">Ingen har fått gå hjem ennå.</p>
+          ) : (
+            <ol className="min-h-0 flex-1 divide-y divide-base-300 overflow-y-auto">
+              {history.map((item) => (
+                <li key={item.id} className="flex items-baseline justify-between gap-3 py-2 text-lg">
+                  <span className="min-w-0 break-words">{item.text}</span>
+                  <span className="shrink-0 text-base text-ink-muted">{item.time}</span>
+                </li>
+              ))}
+            </ol>
           )}
-        </div>
-      </div>
+          {selectedCategory === "students" && remainingStudents.length > 0 && (
+            <p className="max-h-[40%] shrink-0 overflow-y-auto border-t border-base-300 pt-3">
+              <strong>Ikke trukket:</strong> {remainingStudents.join(", ")}
+            </p>
+          )}
+        </aside>
+      )}
 
-      {/* Settings / Custom Rules Modal */}
       {showSettingsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="flex w-full max-w-lg flex-col rounded-3xl border-2 border-ink/10 bg-surface p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-heading text-xl font-bold text-ink">
-                Egne tilpassede regler
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowSettingsModal(false)}
-                className="cursor-pointer rounded-full p-1 text-ink/50 hover:bg-ink/10 hover:text-ink"
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <form onSubmit={handleAddRule} className="mb-4 flex gap-2">
-              <input
-                type="text"
-                value={newRuleInput}
-                onChange={(e) => setNewRuleInput(e.target.value)}
-                placeholder="f.eks. 'De som har ryddet opp søppelet sitt!'"
-                className="flex-1 rounded-xl border-2 border-ink/10 bg-surface px-4 py-2 font-body text-sm text-ink outline-none focus:border-primary"
-              />
-              <button
-                type="submit"
-                className="flex cursor-pointer items-center gap-1 rounded-xl border-2 border-primary bg-primary px-4 py-2 font-heading text-sm font-bold text-white shadow-sm hover:brightness-105"
-              >
-                <Plus size={18} />
-                Legg til
-              </button>
-            </form>
-
-            <div className="mb-4 flex max-h-[260px] flex-col gap-2 overflow-y-auto pr-1">
-              {customRules.length === 0 ? (
-                <p className="py-4 text-center font-body text-sm text-ink/50">
-                  Ingen egne regler lagt til ennå.
-                </p>
-              ) : (
-                customRules.map((rule, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between rounded-xl border border-ink/10 bg-surface-dark/50 p-3"
-                  >
-                    <span className="font-body text-sm font-medium text-ink">
-                      {rule}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removeCustomRule(idx)}
-                      className="cursor-pointer rounded-lg p-1.5 text-red-500 hover:bg-red-500/10"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="flex justify-between border-t border-ink/10 pt-4">
-              <button
-                type="button"
-                onClick={resetCustomRules}
-                className="cursor-pointer font-heading text-xs font-semibold text-ink/60 hover:text-red-500 hover:underline"
-              >
+        <Modal
+          title="Egne regler"
+          icon={Settings}
+          size="lg"
+          onClose={() => setShowSettingsModal(false)}
+          actions={
+            <>
+              <button type="button" onClick={resetCustomRules} className="btn mr-auto btn-ghost">
                 Tilbakestill til standardregler
               </button>
-
               <button
                 type="button"
                 onClick={() => setShowSettingsModal(false)}
-                className="cursor-pointer rounded-xl border-2 border-ink/10 bg-surface px-4 py-2 font-heading text-sm font-bold text-ink hover:bg-ink/5"
+                className="btn btn-primary"
               >
-                Lukk
+                Ferdig
               </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        >
+          <form onSubmit={handleAddRule} className="mb-4 flex gap-2">
+            <input
+              type="text"
+              value={newRuleInput}
+              onChange={(e) => setNewRuleInput(e.target.value)}
+              placeholder="De som har ryddet opp etter seg!"
+              aria-label="Ny regel"
+              className="input min-w-0 flex-1 text-base"
+            />
+            <button type="submit" disabled={!newRuleInput.trim()} className="btn">
+              <Plus className="size-5" aria-hidden="true" />
+              Legg til
+            </button>
+          </form>
+          {customRules.length === 0 ? (
+            <p className="text-lg text-ink-muted">Ingen egne regler ennå.</p>
+          ) : (
+            <ul className="divide-y divide-base-300">
+              {customRules.map((rule, idx) => (
+                <li key={rule} className="flex items-center justify-between gap-3 py-1 text-lg">
+                  <span className="min-w-0 break-words">{rule}</span>
+                  <button
+                    type="button"
+                    onClick={() => removeCustomRule(idx)}
+                    aria-label={`Fjern regelen ${rule}`}
+                    className="btn btn-square btn-ghost hover:text-error"
+                  >
+                    <Trash2 className="size-5" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
       )}
-    </div>
+    </ModulePage>
   );
 }

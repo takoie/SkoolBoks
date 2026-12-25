@@ -1,4 +1,3 @@
-import { Trophy } from "lucide-react";
 import { getGroupTotal, getMarkDelta } from "../../lib/stiansGame";
 
 function formatLiveCell(prevPoints, mark, pointsPerRound) {
@@ -20,96 +19,60 @@ export default function StiansScoreBoard({
 }) {
   const reviewedCategory = review ? categories[review.categoryIndex] : null;
 
+  const cellClass = (cat) => (cat === reviewedCategory ? "bg-primary/15" : "");
+
   return (
-    <div className="mb-8 overflow-x-auto">
-      <div className="w-full overflow-hidden rounded-xl2 border-2 border-ink/10 shadow-clay">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr className="bg-primary/10">
+    <div className="max-h-full min-h-0 flex-[2] self-stretch overflow-auto rounded-box border border-base-300 bg-base-100 shadow-clay">
+      <table className="table-pin-rows table w-full text-lg [&_td]:px-3 [&_th]:px-3">
+        <thead>
+          <tr className="bg-neutral font-heading text-base text-neutral-content">
+            <th scope="col">Lag</th>
+            <th scope="col" className="text-right">
+              Totalt
+            </th>
+            {categories.map((cat) => (
               <th
+                key={cat}
                 scope="col"
-                className="border-2 border-ink/10 px-4 py-3 text-left font-heading text-lg text-ink"
+                className={`text-right ${cat === reviewedCategory ? "underline" : ""}`}
               >
-                Gruppe
+                {cat}
               </th>
-              {categories.map((cat) => (
-                <th
-                  key={cat}
-                  scope="col"
-                  className={`border-2 border-ink/10 px-4 py-3 text-left font-heading text-base text-ink transition-colors ${
-                    cat === reviewedCategory ? "bg-primary/30" : ""
-                  }`}
-                >
-                  {cat}
-                </th>
-              ))}
-              {bonusEnabled && (
-                <th
-                  scope="col"
-                  aria-label="Bonus"
-                  className="border-2 border-ink/10 px-4 py-3 text-center font-heading text-lg text-ink"
-                >
-                  <Trophy size={20} className="mx-auto" aria-hidden="true" />
-                </th>
-              )}
-              <th
-                scope="col"
-                className="border-2 border-ink/10 bg-accent-lime/30 px-4 py-3 text-left font-heading text-lg text-ink"
-              >
-                TOTAL
+            ))}
+            {bonusEnabled && (
+              <th scope="col" className="text-right">
+                Bonus
               </th>
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((g) => {
-              const entry = scores[g.id] ?? { byCategory: {}, bonus: 0 };
-              const isReviewing = g.id === reviewingGroupId;
-              return (
-                <tr
-                  key={g.id}
-                  className={`transition-colors ${
-                    isReviewing ? "bg-primary/10" : "bg-surface"
-                  }`}
-                >
-                  <td
-                    className={`border-2 border-ink/10 px-4 py-3 font-heading font-semibold transition-colors ${
-                      isReviewing ? "text-primary" : "text-ink"
-                    }`}
-                  >
-                    {isReviewing && "▶ "}
-                    {g.name}
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {groups.map((g) => {
+            const entry = scores[g.id] ?? { byCategory: {}, bonus: 0 };
+            const isReviewing = g.id === reviewingGroupId;
+            return (
+              <tr key={g.id} className={isReviewing ? "bg-primary/15" : ""}>
+                <th scope="row" className="font-heading font-bold whitespace-nowrap text-ink">
+                  {g.name}
+                </th>
+                <td className="text-right font-heading text-2xl font-extrabold text-ink tabular-nums">
+                  {getGroupTotal(scores, g.id)}
+                </td>
+                {categories.map((cat) => (
+                  <td key={cat} className={`text-right tabular-nums ${cellClass(cat)}`}>
+                    {formatLiveCell(
+                      entry.byCategory[cat] ?? 0,
+                      review?.marks[g.id]?.[cat],
+                      pointsPerRound
+                    )}
                   </td>
-                  {categories.map((cat) => {
-                    const mark = review?.marks[g.id]?.[cat];
-                    return (
-                      <td
-                        key={cat}
-                        className={`border-2 border-ink/10 px-4 py-3 font-body text-lg text-ink transition-colors ${
-                          cat === reviewedCategory ? "bg-primary/10" : ""
-                        }`}
-                      >
-                        {formatLiveCell(
-                          entry.byCategory[cat] ?? 0,
-                          mark,
-                          pointsPerRound
-                        )}
-                      </td>
-                    );
-                  })}
-                  {bonusEnabled && (
-                    <td className="border-2 border-ink/10 px-4 py-3 text-center font-body text-lg text-ink">
-                      {entry.bonus}
-                    </td>
-                  )}
-                  <td className="border-2 border-ink/10 bg-accent-lime/10 px-4 py-3 font-heading text-lg font-bold text-ink">
-                    {getGroupTotal(scores, g.id)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                ))}
+                {bonusEnabled && <td className="text-right tabular-nums">{entry.bonus}</td>}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

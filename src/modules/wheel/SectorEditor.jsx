@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { List, Plus, Trash2, Upload } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import Select from "../../components/Select";
+import Modal from "../../components/ui/Modal";
 import { parseWheelString } from "../../lib/wheelSpin";
 
 function SectorEditor({ sectors, onChange, disabled = false }) {
@@ -58,9 +58,8 @@ function SectorEditor({ sectors, onChange, disabled = false }) {
   }
 
   function openListImport() {
-    setImportOpen(false);
     setSelectedListId((current) => current || Object.keys(lists)[0] || "");
-    setListImportOpen((v) => !v);
+    setListImportOpen(true);
   }
 
   function applyListImport() {
@@ -72,10 +71,10 @@ function SectorEditor({ sectors, onChange, disabled = false }) {
   }
 
   return (
-    <fieldset disabled={disabled}>
-      <div className="mb-3 flex flex-col gap-2">
+    <fieldset disabled={disabled} className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="grid min-h-24 flex-1 auto-rows-min gap-2 overflow-y-auto p-1 @min-[120rem]:grid-cols-2">
         {sectors.map((sector) => (
-          <div key={sector.id} className="flex items-center gap-2">
+          <div key={sector.id} className="flex items-center gap-1">
             <input
               ref={(el) => (inputRefs.current[sector.id] = el)}
               type="text"
@@ -83,112 +82,103 @@ function SectorEditor({ sectors, onChange, disabled = false }) {
               onChange={(e) => updateLabel(sector.id, e.target.value)}
               onKeyDown={(e) => handleKeyDown(e, sector.id)}
               placeholder="Sektortekst"
-              className="min-h-touch flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2 font-body text-base text-ink"
+              aria-label="Sektortekst"
+              className="input min-w-0 flex-1 text-base"
             />
             <button
               type="button"
               onClick={() => removeRow(sector.id)}
-              aria-label="Fjern sektor"
-              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+              aria-label={`Fjern ${sector.label || "tom sektor"}`}
+              className="btn btn-square btn-ghost hover:text-error"
             >
-              <Trash2 size={20} aria-hidden="true" />
+              <Trash2 className="size-5" aria-hidden="true" />
             </button>
           </div>
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => addRow(null)}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-        >
-          <Plus size={18} aria-hidden="true" />
+      <div className="grid shrink-0 grid-cols-2 gap-2">
+        <button type="button" onClick={() => addRow(null)} className="btn col-span-2">
+          <Plus className="size-5" aria-hidden="true" />
           Legg til sektor
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            setListImportOpen(false);
-            setImportOpen((v) => !v);
-          }}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-        >
-          <Upload size={18} aria-hidden="true" />
-          Importer fra tekst
+        <button type="button" onClick={() => setImportOpen(true)} className="btn">
+          <Upload className="size-5" aria-hidden="true" />
+          Fra tekst
         </button>
-        <button
-          type="button"
-          onClick={openListImport}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-        >
-          <List size={18} aria-hidden="true" />
-          Importer fra liste
+        <button type="button" onClick={openListImport} className="btn">
+          <List className="size-5" aria-hidden="true" />
+          Fra liste
         </button>
       </div>
 
       {importOpen && (
-        <div className="mt-3 flex flex-col gap-2">
+        <Modal
+          title="Sektorer fra tekst"
+          icon={Upload}
+          onClose={() => setImportOpen(false)}
+          actions={
+            <>
+              <button type="button" onClick={() => setImportOpen(false)} className="btn">
+                Avbryt
+              </button>
+              <button
+                type="button"
+                onClick={applyImport}
+                disabled={!importText.trim()}
+                className="btn btn-primary"
+              >
+                Erstatt sektorer
+              </button>
+            </>
+          }
+        >
           <textarea
+            autoFocus
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
-            placeholder={"Én sektor per linje"}
-            rows={6}
-            className="w-full rounded-xl2 border-2 border-ink/10 bg-surface p-3 font-body text-base text-ink"
+            placeholder="Én sektor per linje"
+            aria-label="Sektorer, én per linje"
+            rows={10}
+            className="textarea w-full text-base"
           />
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={applyImport}
-              className="min-h-touch cursor-pointer rounded-xl2 bg-primary px-4 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover"
-            >
-              Erstatt sektorer
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportOpen(false)}
-              className="min-h-touch cursor-pointer rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-            >
-              Avbryt
-            </button>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {listImportOpen && (
-        <div className="mt-3 flex flex-col gap-2">
-          {Object.keys(lists).length === 0 ? (
-            <p className="font-body text-base text-ink/60">Ingen lister tilgjengelig.</p>
-          ) : (
-            <Select
-              value={selectedListId}
-              onChange={setSelectedListId}
-              ariaLabel="Velg navneliste"
-              options={Object.entries(lists).map(([id, list]) => ({
-                value: id,
-                label: `${list.name} · ${list.students.length}`,
-              }))}
-              className="min-h-touch w-full rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2 font-body text-base text-ink"
-            />
-          )}
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={applyListImport}
-              disabled={!lists[selectedListId]?.students.length}
-              className="min-h-touch cursor-pointer rounded-xl2 bg-primary px-4 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Erstatt sektorer
-            </button>
-            <button
-              type="button"
-              onClick={() => setListImportOpen(false)}
-              className="min-h-touch cursor-pointer rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-            >
-              Avbryt
-            </button>
-          </div>
-        </div>
+        <Modal
+          title="Sektorer fra navneliste"
+          icon={List}
+          onClose={() => setListImportOpen(false)}
+          actions={
+            <>
+              <button type="button" onClick={() => setListImportOpen(false)} className="btn">
+                Avbryt
+              </button>
+              <button
+                type="button"
+                onClick={applyListImport}
+                disabled={!lists[selectedListId]?.students.length}
+                className="btn btn-primary"
+              >
+                Erstatt sektorer
+              </button>
+            </>
+          }
+        >
+          <select
+            value={selectedListId}
+            onChange={(e) => setSelectedListId(e.target.value)}
+            aria-label="Velg navneliste"
+            className="select w-full text-base"
+          >
+            {Object.entries(lists).map(([id, list]) => (
+              <option key={id} value={id}>
+                {list.name} ({list.students.length} navn)
+              </option>
+            ))}
+          </select>
+        </Modal>
       )}
     </fieldset>
   );

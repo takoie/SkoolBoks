@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import {
+  ExternalLink,
+  Lock,
+  Play,
+  RotateCcw,
+  Settings,
   Shuffle,
   UserCog,
-  RotateCcw,
-  Lock,
-  PanelLeftClose,
-  PanelLeftOpen,
-  ExternalLink,
-  ShieldAlert,
 } from "lucide-react";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
 import { fireConfetti } from "../../lib/confetti";
+import { isKeyTaken } from "../../lib/gameKeys";
+import { usePresenting } from "../../lib/appWindow";
+import ModulePage from "../../components/ui/ModulePage";
+import Modal from "../../components/ui/Modal";
 import Select from "../../components/Select";
 import HangmanFigure from "../../components/hangman/HangmanFigure";
 import HangmanKeyboard from "./HangmanKeyboard";
@@ -36,6 +38,8 @@ const LANGUAGE_OPTIONS = Object.entries(LANGUAGES).map(([value, { label }]) => (
 function HangmanArena() {
   const hangman = useAppStore((s) => s.hangman);
   const setHangmanSettings = useAppStore((s) => s.setHangmanSettings);
+  const theme = useAppStore((s) => s.settings.theme);
+  const presenting = usePresenting();
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
 
   const [source, setSource] = useState("random"); // "random" | "gamehost"
@@ -46,16 +50,20 @@ function HangmanArena() {
   const [loadError, setLoadError] = useState(null);
   const [gamehostDraft, setGamehostDraft] = useState("");
   const [showResult, setShowResult] = useState(false);
-  const [showSettings, setShowSettings] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
   const [showSecretModal, setShowSecretModal] = useState(false);
 
   const maxWrongGuesses = getMaxWrongGuesses(hangman);
   const status = word ? getGameStatus(word, guessedLetters, wrongCount, maxWrongGuesses) : "idle";
 
+  // A typed word can contain æ, ø and å whatever language the random words use.
+  const keyboardLanguage = source === "random" ? hangman.language : "bokmal";
+
   // Listen for message from external popup window or broadcast channel
   useEffect(() => {
     function applySecretWord(secretWord) {
       if (!secretWord) return;
+      setSource("gamehost");
       setWord(secretWord.trim());
       setGuessedLetters([]);
       setWrongCount(0);
@@ -63,6 +71,7 @@ function HangmanArena() {
     }
 
     function handleMessage(e) {
+      if (e.origin !== window.location.origin) return;
       if (e.data && e.data.type === "HANGMAN_SECRET_WORD" && e.data.word) {
         applySecretWord(e.data.word);
       }
@@ -87,6 +96,7 @@ function HangmanArena() {
   }, []);
 
   async function openExternalPopupWindow() {
+    const url = `/secret-hangman.html?theme=${theme === "light" ? "light" : "dark"}`;
     try {
       const existing = await WebviewWindow.getByLabel("hangman-secret");
       if (existing) {
@@ -94,8 +104,8 @@ function HangmanArena() {
         return;
       }
       const webview = new WebviewWindow("hangman-secret", {
-        url: "/secret-hangman.html",
-        title: "Hemmelig Hangman-ord",
+        url,
+        title: "Hemmelig ord",
         width: 540,
         height: 380,
         resizable: true,
@@ -111,7 +121,7 @@ function HangmanArena() {
       console.warn("Could not create Tauri WebviewWindow, attempting window.open fallback", err);
       try {
         const popup = window.open(
-          "/secret-hangman.html",
+          url,
           "HangmanSecretWordWindow",
           "width=540,height=380,resizable=yes,scrollbars=no,status=no,toolbar=no"
         );
@@ -161,15 +171,20 @@ function HangmanArena() {
     }
   }
 
-  function startGamehostRound(e) {
-    e.preventDefault();
-    const trimmed = gamehostDraft.trim();
+  function startGamehostRound(secretWord) {
+    const trimmed = secretWord.trim();
     if (!trimmed) return;
     setWord(trimmed);
     setGuessedLetters([]);
     setWrongCount(0);
     setShowResult(false);
     setGamehostDraft("");
+  }
+
+  function startNextRound() {
+    setShowResult(false);
+    if (source === "random") startRandomRound();
+    else resetRound();
   }
 
   function handleGuess(letter) {
@@ -198,361 +213,325 @@ function HangmanArena() {
 
   useEffect(() => {
     if (status !== "playing") return;
-    const alphabet = alphabetForLanguage(hangman.language);
+    const alphabet = alphabetForLanguage(keyboardLanguage);
     function onKeyDown(e) {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isKeyTaken(e)) return;
       const key = e.key.toLocaleUpperCase("no");
       if (alphabet.includes(key)) handleGuess(key);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, guessedLetters, wrongCount, word, hangman.language]);
+  }, [status, guessedLetters, wrongCount, word, keyboardLanguage]);
 
   const remaining = maxWrongGuesses - wrongCount;
 
+  const nextRoundLabel = source === "random" ? "Nytt ord" : "Skriv nytt ord";
+  // Longest line of the word decides how wide each letter can be.
+  const longestPart = word ? Math.max(6, ...word.split(" ").map((part) => part.length)) : 6;
+
   return (
-    <div className="flex w-full flex-col gap-6 lg:flex-row lg:items-start">
-      {showSettings && (
-        <aside className="w-full shrink-0 rounded-xl2 border-2 border-ink/10 bg-surface p-5 text-left shadow-clay lg:w-72">
-          <h3 className="mb-4 font-heading text-xl font-semibold text-ink">
-            Innstillinger
-          </h3>
-          <div className="flex flex-col gap-5">
-            <div>
-              <p className="mb-2 font-heading text-base font-semibold text-ink">Ordkilde</p>
-              <div className="flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => changeSource("random")}
-                  className={`flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 px-4 py-2 font-heading font-semibold transition-colors ${
-                    source === "random"
-                      ? "border-primary bg-primary text-white"
-                      : "border-ink/10 bg-surface text-ink hover:bg-primary/10"
-                  }`}
-                >
-                  <Shuffle size={18} aria-hidden="true" />
-                  Tilfeldig ord
-                </button>
-                <button
-                  type="button"
-                  onClick={() => changeSource("gamehost")}
-                  className={`flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 px-4 py-2 font-heading font-semibold transition-colors ${
-                    source === "gamehost"
-                      ? "border-secondary bg-secondary text-white"
-                      : "border-ink/10 bg-surface text-ink hover:bg-secondary/10"
-                  }`}
-                >
-                  <UserCog size={18} aria-hidden="true" />
-                  Gamehost skriver inn ord
-                </button>
-              </div>
-            </div>
-
-            {source === "random" && (
-              <div className="flex flex-col items-start gap-3">
-                <label className="flex flex-col gap-1 font-body text-base text-ink">
-                  Språk
-                  <Select
-                    value={hangman.language}
-                    onChange={(value) => setHangmanSettings({ language: value })}
-                    ariaLabel="Velg språk for tilfeldig ord"
-                    options={LANGUAGE_OPTIONS}
-                    className="min-h-touch w-full rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 font-body text-base text-ink">
-                  Min. lengde
-                  <input
-                    type="number"
-                    min={2}
-                    max={hangman.wordMaxLength}
-                    value={hangman.wordMinLength}
-                    onChange={(e) =>
-                      setHangmanSettings({ wordMinLength: Number(e.target.value) })
-                    }
-                    className="min-h-touch w-24 rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-2"
-                  />
-                </label>
-                <label className="flex flex-col gap-1 font-body text-base text-ink">
-                  Maks. lengde
-                  <input
-                    type="number"
-                    min={hangman.wordMinLength}
-                    max={20}
-                    value={hangman.wordMaxLength}
-                    onChange={(e) =>
-                      setHangmanSettings({ wordMaxLength: Number(e.target.value) })
-                    }
-                    className="min-h-touch w-24 rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-2"
-                  />
-                </label>
-                <label className="flex cursor-pointer items-center gap-2 font-body text-base text-ink">
-                  <input
-                    type="checkbox"
-                    checked={hangman.allowMatureWords}
-                    onChange={(e) =>
-                      setHangmanSettings({ allowMatureWords: e.target.checked })
-                    }
-                    className="h-5 w-5 accent-destructive"
-                  />
-                  Tillat uønskede ord
-                </label>
-              </div>
-            )}
-
-            <div>
-              <p className="mb-2 font-heading text-base font-semibold text-ink">
-                Flere gjettinger
-              </p>
-              <div className="flex flex-col gap-2">
-                <label className="flex cursor-pointer items-center gap-2 font-body text-base text-ink">
-                  <input
-                    type="checkbox"
-                    checked={hangman.extraHandsFeet}
-                    onChange={(e) =>
-                      setHangmanSettings({ extraHandsFeet: e.target.checked })
-                    }
-                    className="h-5 w-5 accent-primary"
-                  />
-                  Hender og føtter (+4 forsøk)
-                </label>
-                <label className="flex cursor-pointer items-center gap-2 font-body text-base text-ink">
-                  <input
-                    type="checkbox"
-                    checked={hangman.extraFace}
-                    onChange={(e) => setHangmanSettings({ extraFace: e.target.checked })}
-                    className="h-5 w-5 accent-primary"
-                  />
-                  Øyne, nese og munn (+3 forsøk)
-                </label>
-              </div>
-            </div>
-
-            {source === "gamehost" && (
-              <p className="font-body text-sm text-ink/70 leading-relaxed">
-                Som gamehost kan du enten åpne et eget hemmelig vindu (som du drar til egen skjerm) eller skrive ordet direkte nedenfor.
-              </p>
-            )}
-          </div>
-        </aside>
-      )}
-
-      <div className="flex w-full flex-1 flex-col gap-6">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowSettings((v) => !v)}
-            aria-label={showSettings ? "Skjul innstillinger" : "Vis innstillinger"}
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-          >
-            {showSettings ? (
-              <PanelLeftClose size={22} aria-hidden="true" />
-            ) : (
-              <PanelLeftOpen size={22} aria-hidden="true" />
-            )}
-          </button>
-          <h2 className="font-heading text-2xl font-semibold text-ink">Hangman</h2>
-        </div>
-
-        <div className="mx-auto flex w-full max-w-xl flex-col items-center gap-6 text-center">
-        {!word && source === "random" && (
-          <div className="flex flex-col items-center gap-3">
-            {loadError && (
-              <p className="font-body text-base text-destructive">{loadError}</p>
-            )}
-            <button
-              type="button"
-              onClick={startRandomRound}
-              disabled={loading}
-              className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-4 font-heading text-2xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Shuffle size={22} aria-hidden="true" />
-              {loading ? "Henter ord…" : "Start runde"}
+    <ModulePage
+      title="Hangman"
+      width="full"
+      fill={Boolean(word)}
+      hideHeader={presenting}
+      actions={
+        <>
+          {word && status === "playing" && (
+            <button type="button" onClick={resetRound} className="btn">
+              Avbryt runden
             </button>
+          )}
+          <button type="button" onClick={() => setShowSettings(true)} className="btn">
+            <Settings className="size-5" aria-hidden="true" />
+            Innstillinger
+          </button>
+        </>
+      }
+    >
+      {!word && (
+        <div className="m-auto flex w-full max-w-5xl flex-col items-center gap-6 text-center">
+          <div className="size-[min(60cqw,34cqh)]">
+            <HangmanFigure
+              wrongCount={maxWrongGuesses}
+              extraHandsFeet={hangman.extraHandsFeet}
+              extraFace={hangman.extraFace}
+            />
           </div>
-        )}
 
-        {!word && source === "gamehost" && (
-          <div className="flex w-full flex-col gap-6">
-            {/* Popout options for teachers */}
-            <div className="rounded-xl2 border-2 border-secondary/30 bg-secondary/5 p-5 text-left space-y-3">
-              <div className="flex items-center gap-2 text-secondary font-heading font-bold text-base">
-                <ShieldAlert size={20} />
-                <span>Skjul ordet for elever (forhindre juks)</span>
-              </div>
-              <p className="text-sm font-medium text-ink/80 leading-relaxed">
-                Åpne et hemmelig inntastingsvindu som du kan dra over til din egen pc/lærerskjerm slik at elever ikke ser bokstavene mens du skriver!
+          <div className="tabs-box tabs bg-base-300 stage:hidden">
+            {[
+              { id: "random", label: "Tilfeldig ord", icon: Shuffle },
+              { id: "gamehost", label: "Skriv inn ordet selv", icon: UserCog },
+            ].map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => changeSource(id)}
+                aria-pressed={source === id}
+                className={`tab h-12 gap-2 text-lg font-semibold ${source === id ? "tab-active" : "text-ink"}`}
+              >
+                <Icon className="size-5" aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {source === "random" ? (
+            <>
+              {loadError && <p className="text-lg text-ink">{loadError}</p>}
+              <button
+                type="button"
+                onClick={startRandomRound}
+                disabled={loading}
+                className="btn text-2xl btn-xl btn-primary"
+              >
+                <Play className="size-7" aria-hidden="true" />
+                {loading ? "Henter ord…" : "Start runde"}
+              </button>
+            </>
+          ) : (
+            <div className="flex w-full max-w-2xl flex-col gap-4 rounded-box border border-base-300 bg-base-100 p-5 text-left shadow-clay">
+              <p className="text-lg">
+                Skriv ordet i et eget vindu på din egen skjerm, eller som prikker her.
               </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={openExternalPopupWindow}
-                  className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl bg-secondary px-5 py-2.5 font-heading text-sm font-bold text-white transition-colors hover:brightness-95 shadow-md"
+                  className="btn flex-1 whitespace-nowrap btn-lg btn-primary"
                 >
-                  <ExternalLink size={18} />
-                  <span>Åpne i eget vindu (dra til lærerskjerm)</span>
+                  <ExternalLink className="size-6" aria-hidden="true" />
+                  Åpne eget vindu
                 </button>
-
                 <button
                   type="button"
                   onClick={() => setShowSecretModal(true)}
-                  className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl border-2 border-secondary/40 bg-surface px-4 py-2.5 font-heading text-sm font-bold text-ink hover:bg-secondary/10 transition-colors"
+                  className="btn flex-1 whitespace-nowrap btn-lg"
                 >
-                  <Lock size={18} />
-                  <span>Åpne hemmelig dialog (med maskering)</span>
+                  <Lock className="size-6" aria-hidden="true" />
+                  Skriv skjult her
                 </button>
               </div>
-            </div>
-
-            {/* Direct Inline Input Form */}
-            <form onSubmit={startGamehostRound} className="flex w-full flex-col gap-3 rounded-xl2 border-2 border-ink/10 bg-surface p-5 text-left shadow-clay">
-              <label className="flex flex-col gap-1 font-body text-base font-bold text-ink">
-                Eller skriv inn ordet direkte her
-                <input
-                  type="text"
-                  value={gamehostDraft}
-                  onChange={(e) => setGamehostDraft(e.target.value)}
-                  placeholder="Skriv inn ordet her..."
-                  autoComplete="off"
-                  spellCheck="false"
-                  className="min-h-touch w-full rounded-xl border-2 border-ink/10 bg-background px-4 py-2.5 font-heading text-xl tracking-wide font-bold text-ink focus:border-secondary focus:outline-none"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={!gamehostDraft.trim()}
-                className="flex min-h-touch cursor-pointer items-center justify-center gap-3 rounded-xl bg-secondary px-8 py-3 font-heading text-lg font-bold text-white transition-all duration-150 hover:brightness-95 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 shadow-sm"
+              <form
+                className="flex flex-col gap-1 stage:hidden"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  startGamehostRound(gamehostDraft);
+                }}
               >
-                <Lock size={20} aria-hidden="true" />
-                Skjul ordet og start spillet
-              </button>
-            </form>
-          </div>
-        )}
+                <label htmlFor="hangman-word" className="font-semibold">
+                  Eller skriv det synlig
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="hangman-word"
+                    type="text"
+                    value={gamehostDraft}
+                    onChange={(e) => setGamehostDraft(e.target.value)}
+                    autoComplete="off"
+                    spellCheck="false"
+                    className="input min-w-0 flex-1 text-lg"
+                  />
+                  <button type="submit" disabled={!gamehostDraft.trim()} className="btn">
+                    Start
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+      )}
 
-        {word && (
-          <>
-            <div className="w-full" style={{ maxWidth: 338, aspectRatio: "1 / 1" }}>
+      {word && (
+        <div className="flex min-h-0 flex-1 flex-col gap-[2cqh] @min-[56rem]:flex-row @min-[56rem]:gap-6">
+          <div className="flex min-h-0 flex-[2] flex-col items-center gap-2 rounded-box border border-base-300 bg-base-100 p-4 shadow-clay">
+            <div className="min-h-0 w-full flex-1">
               <HangmanFigure
                 wrongCount={wrongCount}
                 extraHandsFeet={hangman.extraHandsFeet}
                 extraFace={hangman.extraFace}
               />
             </div>
-
-            <p className="font-body text-lg text-ink/70">
+            <p
+              role="status"
+              className="shrink-0 font-heading text-[max(1.25rem,min(2.4cqw,4cqh))] font-bold text-ink"
+            >
               {status === "playing"
                 ? `${remaining} feil igjen`
                 : status === "won"
-                  ? "Gjettet riktig!"
-                  : "Hengemannen er ferdig tegnet"}
+                  ? "Riktig!"
+                  : "Hengemannen vant"}
             </p>
+          </div>
 
-            <div className="flex flex-wrap justify-center gap-2">
-              {word.split("").map((char, i) => {
-                if (char === " ") return <span key={i} className="w-4" aria-hidden="true" />;
-                const guessable = isGuessableChar(char);
-                const revealed =
-                  !guessable ||
-                  isLetterGuessed(char, guessedLetters) ||
-                  status !== "playing";
-                return (
-                  <span
-                    key={i}
-                    className="flex h-[62px] w-[47px] items-end justify-center border-b-4 border-ink/30 pb-1 font-heading text-[39px] font-bold uppercase text-ink sm:h-[73px] sm:w-[57px] sm:text-[47px]"
-                  >
-                    {revealed ? char.toUpperCase() : ""}
-                  </span>
-                );
-              })}
-            </div>
-
-            <HangmanKeyboard
-              language={hangman.language}
-              word={word}
-              guessedLetters={guessedLetters}
-              onGuess={handleGuess}
-              disabled={status !== "playing"}
-            />
-
-            {status !== "playing" && (
-              <button
-                type="button"
-                onClick={source === "random" ? startRandomRound : resetRound}
-                className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 border-2 border-ink/10 px-8 py-4 font-heading text-xl font-semibold text-ink transition-all duration-150 hover:bg-ink/5 active:scale-[0.97]"
-              >
-                <RotateCcw size={20} aria-hidden="true" />
-                {source === "random" ? "Nytt ord" : "Nytt ord fra gamehost"}
-              </button>
-            )}
-
-            {status === "playing" && (
-              <button
-                type="button"
-                onClick={resetRound}
-                className="font-body text-sm text-ink/50 underline decoration-dotted hover:text-ink"
-              >
-                Avbryt runden
-              </button>
-            )}
-          </>
-        )}
-        </div>
-      </div>
-
-      {showResult &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in"
-            onClick={() => setShowResult(false)}
-          >
+          <div className="flex min-h-0 flex-[3] flex-col justify-center gap-[3cqh]">
             <div
-              className="w-full max-w-md rounded-xl2 bg-surface p-8 text-center shadow-clay animate-modal-in"
-              onClick={(e) => e.stopPropagation()}
+              className="flex min-h-0 flex-1 flex-wrap content-center items-center justify-center gap-x-[0.7em] gap-y-[0.2em] overflow-y-auto font-heading text-[max(1.5rem,min(calc(94cqw/var(--letters)),16cqh))] leading-none font-extrabold text-ink uppercase @min-[56rem]:text-[max(1.5rem,min(calc(60cqw/var(--letters)),24cqh))]"
+              style={{ "--letters": longestPart }}
             >
-              <p className="mb-2 font-heading text-3xl font-bold text-ink">
-                {status === "won" ? "Riktig!" : "Bang! Hengemannen vant"}
-              </p>
-              <p className="mb-8 break-words font-heading text-2xl font-semibold text-primary uppercase">
-                {word}
-              </p>
-              <div className="flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowResult(false);
-                    if (source === "random") startRandomRound();
-                    else resetRound();
-                  }}
-                  className="flex min-h-touch cursor-pointer items-center justify-center gap-3 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-                >
-                  {source === "random" ? "Nytt ord" : "Nytt ord fra gamehost"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowResult(false)}
-                  className="flex min-h-touch cursor-pointer items-center justify-center gap-3 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-colors hover:bg-ink/5"
-                >
-                  Lukk
-                </button>
-              </div>
+              {word.split(" ").map((part, p) => (
+                <span key={p} className="flex gap-[0.12em]">
+                  {part.split("").map((char, i) => {
+                    const revealed =
+                      !isGuessableChar(char) ||
+                      isLetterGuessed(char, guessedLetters) ||
+                      status !== "playing";
+                    return (
+                      <span
+                        key={i}
+                        className="flex h-[1.15em] w-[0.8em] items-end justify-center border-b-[0.08em] border-ink pb-[0.05em]"
+                      >
+                        {revealed ? char.toUpperCase() : ""}
+                      </span>
+                    );
+                  })}
+                </span>
+              ))}
             </div>
-          </div>,
-          document.body
-        )}
 
-      <SecretWordModal
-        isOpen={showSecretModal}
-        onClose={() => setShowSecretModal(false)}
-        onSubmitWord={(secretWord) => {
-          setWord(secretWord);
-          setGuessedLetters([]);
-          setWrongCount(0);
-          setShowResult(false);
-        }}
+            {status === "playing" ? (
+              <HangmanKeyboard
+                language={keyboardLanguage}
+                word={word}
+                guessedLetters={guessedLetters}
+                onGuess={handleGuess}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={startNextRound}
+                className="btn shrink-0 text-2xl btn-xl btn-primary"
+              >
+                <RotateCcw className="size-7" aria-hidden="true" />
+                {nextRoundLabel}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {showSettings && (
+        <Modal
+          title="Innstillinger for Hangman"
+          icon={Settings}
+          onClose={() => setShowSettings(false)}
+          actions={
+            <button
+              type="button"
+              onClick={() => setShowSettings(false)}
+              className="btn btn-primary"
+            >
+              Ferdig
+            </button>
+          }
+        >
+          <h3 className="mb-2 text-lg font-bold">Tilfeldige ord</h3>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex w-44 flex-col gap-1">
+              <span className="font-semibold">Språk</span>
+              <Select
+                value={hangman.language}
+                onChange={(value) => setHangmanSettings({ language: value })}
+                ariaLabel="Velg språk for tilfeldige ord"
+                options={LANGUAGE_OPTIONS}
+                className="min-h-11 w-full rounded-field border border-base-300 bg-base-100 px-4 py-2"
+              />
+            </div>
+            <label className="flex flex-col gap-1 font-semibold">
+              Minst bokstaver
+              <input
+                type="number"
+                min={2}
+                max={hangman.wordMaxLength}
+                value={hangman.wordMinLength}
+                onChange={(e) => setHangmanSettings({ wordMinLength: Number(e.target.value) })}
+                className="input w-28 text-center"
+              />
+            </label>
+            <label className="flex flex-col gap-1 font-semibold">
+              Mest bokstaver
+              <input
+                type="number"
+                min={hangman.wordMinLength}
+                max={20}
+                value={hangman.wordMaxLength}
+                onChange={(e) => setHangmanSettings({ wordMaxLength: Number(e.target.value) })}
+                className="input w-28 text-center"
+              />
+            </label>
+          </div>
+          <SettingToggle
+            checked={hangman.allowMatureWords}
+            onChange={(allowMatureWords) => setHangmanSettings({ allowMatureWords })}
+            label="Tillat upassende ord"
+          />
+
+          <h3 className="mt-5 mb-1 text-lg font-bold">Flere forsøk</h3>
+          {word && status === "playing" ? (
+            <p className="text-ink-muted">Kan endres når runden er ferdig.</p>
+          ) : (
+            <>
+              <SettingToggle
+                checked={hangman.extraHandsFeet}
+                onChange={(extraHandsFeet) => setHangmanSettings({ extraHandsFeet })}
+                label="Tegn hender og føtter (4 ekstra forsøk)"
+              />
+              <SettingToggle
+                checked={hangman.extraFace}
+                onChange={(extraFace) => setHangmanSettings({ extraFace })}
+                label="Tegn øyne, nese og munn (3 ekstra forsøk)"
+              />
+            </>
+          )}
+        </Modal>
+      )}
+
+      {showResult && (
+        <Modal
+          title={status === "won" ? "Riktig!" : "Hengemannen vant"}
+          size="sm"
+          onClose={() => setShowResult(false)}
+          actions={
+            <>
+              <button type="button" onClick={() => setShowResult(false)} className="btn">
+                Lukk
+              </button>
+              <button type="button" onClick={startNextRound} className="btn btn-primary">
+                {nextRoundLabel}
+              </button>
+            </>
+          }
+        >
+          <p className="text-lg">Ordet var</p>
+          <p className="font-heading text-4xl font-extrabold break-words text-primary uppercase">
+            {word}
+          </p>
+        </Modal>
+      )}
+
+      {showSecretModal && (
+        <SecretWordModal
+          onClose={() => setShowSecretModal(false)}
+          onSubmitWord={startGamehostRound}
+        />
+      )}
+    </ModulePage>
+  );
+}
+
+function SettingToggle({ checked, onChange, label }) {
+  return (
+    <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="toggle toggle-primary"
       />
-    </div>
+      {label}
+    </label>
   );
 }
 

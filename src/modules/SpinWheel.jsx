@@ -1,24 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Dices, RotateCcw, Undo2, History, UserPlus, X } from "lucide-react";
+import { Dices, History, RotateCcw, Undo2, UserPlus } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { playSound } from "../lib/sound";
 import { fireConfetti } from "../lib/confetti";
+import { usePresenting } from "../lib/appWindow";
+import { drawOrder, remainingNames } from "../lib/drawNames";
+import ModulePage from "../components/ui/ModulePage";
+import FitText, { FitNames } from "../components/ui/FitText";
 
 const SPIN_STEPS = 18;
 const SPIN_BASE_DELAY = 70;
 const DRAW_COUNT_PRESETS = [1, 2, 3, 4];
 const MAX_CUSTOM_DRAW_COUNT = 99;
 const EMPTY_ARRAY = [];
-
-function pluralElev(n) {
-  return n === 1 ? "elev" : "elever";
-}
-
-function formatNameList(names) {
-  if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return names.join(" og ");
-  return `${names.slice(0, -1).join(", ")} og ${names[names.length - 1]}`;
-}
 
 function shuffle(array) {
   const copy = [...array];
@@ -37,6 +31,8 @@ function SpinWheel() {
   const drawnStudents = useAppStore(
     (s) => s.drawnStudents[s.activeClassId] ?? EMPTY_ARRAY
   );
+  // Undo covers the latest draw only, and not after a restart.
+  const canUndo = useAppStore((s) => (s.lastDrawSize[s.activeClassId] ?? 0) > 0);
   const markDrawn = useAppStore((s) => s.markDrawn);
   const resetDrawn = useAppStore((s) => s.resetDrawn);
   const undoLastDraw = useAppStore((s) => s.undoLastDraw);
@@ -51,6 +47,8 @@ function SpinWheel() {
   const [winners, setWinners] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(true);
   const timeoutRef = useRef(null);
+  const presenting = usePresenting();
+  const setActiveModule = useAppStore((s) => s.setActiveModule);
 
   // Drawn students persist per class, but a bytt-klasse mid-draw still looks
   // like data loss to the teacher — warn before it happens, then clear the
@@ -68,14 +66,16 @@ function SpinWheel() {
     return () => setClassSwitchGuard(null);
   }, [drawnStudents.length, setClassSwitchGuard]);
 
+  // A draw still running belongs to the old class, so stop it when the class
+  // changes and when the module closes.
   useEffect(() => {
     setWinners(null);
     setDisplayNames(null);
+    setSpinning(false);
+    return () => clearTimeout(timeoutRef.current);
   }, [activeClassId]);
 
-  const pool = removeAfterDraw
-    ? students.filter((s) => !drawnStudents.includes(s))
-    : students;
+  const pool = removeAfterDraw ? remainingNames(students, drawnStudents) : students;
   const allDrawn = removeAfterDraw && students.length > 0 && pool.length === 0;
   const isCustomCount = !DRAW_COUNT_PRESETS.includes(drawCount);
 
@@ -151,194 +151,191 @@ function SpinWheel() {
   }
 
   const shownNames = displayNames ?? winners;
+  const showWinners = Boolean(winners) && !spinning;
+  const order = drawOrder(students, drawnStudents);
+  const nextCount = Math.min(drawCount, Math.max(pool.length, 1));
 
-  return (
-    <div className="relative min-h-[32rem] w-full">
-      {students.length === 0 && (
-        <div className="mx-auto flex max-w-xl flex-col items-center text-center">
-          <h2 className="mb-2 font-heading text-3xl font-semibold text-ink">
-            Elevtrekker
-          </h2>
-          <p className="mb-6 text-lg text-ink/70">
-            Denne klassen har ingen navn ennå. Legg til navn for å trekke elever.
+  if (students.length === 0) {
+    return (
+      <ModulePage title="Elevtrekker" width="full" fill>
+        <div className="m-auto flex max-w-lg flex-col items-center gap-5 text-center">
+          <UserPlus className="size-16 text-primary" aria-hidden="true" />
+          <p className="font-heading text-2xl font-bold">Listen er tom</p>
+          <p className="text-lg text-ink-muted">
+            Legg til navn i navnelisten før du trekker elever.
           </p>
           <button
             type="button"
-            onClick={() => useAppStore.getState().setActiveModule("classlist")}
-            className="flex min-h-touch cursor-pointer items-center justify-center gap-3 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
+            onClick={() => setActiveModule("classlist")}
+            className="btn btn-lg btn-primary"
           >
-            <UserPlus size={22} aria-hidden="true" />
-            Legg til navn
+            Åpne navnelister
           </button>
         </div>
-      )}
+      </ModulePage>
+    );
+  }
 
-      <div className={`mx-auto flex max-w-2xl flex-col items-center text-center ${students.length === 0 ? "hidden" : ""}`}>
-        <h2 className="mb-2 font-heading text-3xl font-semibold text-ink">
-          Elevtrekker
-        </h2>
-        <p className="mb-8 text-lg text-ink/70">
-          {pool.length} av {students.length} navn igjen å trekke
-        </p>
+  const resetButton = (
+    <button
+      type="button"
+      onClick={handleReset}
+      disabled={spinning || (drawnStudents.length === 0 && !shownNames)}
+      className="btn btn-lg"
+    >
+      <RotateCcw className="size-5" aria-hidden="true" />
+      Nullstill
+    </button>
+  );
 
-        <div className="mb-8 flex min-h-[160px] w-full items-center justify-center overflow-hidden rounded-xl2 border-2 border-ink/10 bg-surface px-8 py-10 shadow-clay">
-          <span
-            key={
-              allDrawn ? "done" : (shownNames ? shownNames.join(",") : "idle")
-            }
-            className={`inline-block font-heading text-4xl font-bold text-primary ${
-              winners && !spinning
-                ? "animate-pop-in"
-                : displayNames
-                  ? "animate-fade-in"
-                  : ""
-            }`}
-          >
-            {allDrawn
-              ? "Alle har blitt trukket! 🎉"
-              : (shownNames ? formatNameList(shownNames) : "Klar for å trekke?")}
+  return (
+    <ModulePage
+      title="Elevtrekker"
+      width="full"
+      fill
+      hideHeader={presenting}
+      actions={
+        <>
+          <span className="mr-2 text-lg text-ink-muted">
+            {pool.length} av {students.length} igjen
           </span>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((v) => !v)}
+            aria-expanded={historyOpen}
+            className="btn"
+          >
+            <History className="size-5" aria-hidden="true" />
+            {historyOpen ? "Skjul historikk" : "Vis historikk"}
+          </button>
+        </>
+      }
+      className="gap-5 @min-[56rem]:flex-row"
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-5">
+        <div
+          aria-live={spinning ? "off" : "polite"}
+          className={`min-h-0 flex-1 rounded-box border p-[min(3cqw,4cqh)] shadow-clay ${
+            showWinners
+              ? "border-primary bg-primary text-primary-content"
+              : "border-base-300 bg-base-100 text-primary"
+          }`}
+        >
+          <FitText
+            hold={spinning}
+            maxRatio={shownNames ? 0.8 : 0.3}
+            className={showWinners ? "animate-pop-in" : ""}
+          >
+            {shownNames ? (
+              <FitNames names={shownNames} />
+            ) : allDrawn ? (
+              "Alle er trukket!"
+            ) : (
+              "Klar for å trekke?"
+            )}
+          </FitText>
         </div>
 
-        <div className="mb-6 flex flex-wrap items-center justify-center gap-3">
-          <span className="font-body text-lg text-ink/70">Antall:</span>
-          {DRAW_COUNT_PRESETS.map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => selectPreset(n)}
-              aria-pressed={drawCount === n}
-              className={`flex min-h-touch min-w-touch cursor-pointer items-center justify-center rounded-xl2 border-2 px-4 py-2 font-heading text-lg font-semibold transition-colors ${
-                drawCount === n
-                  ? "border-primary bg-primary text-white"
-                  : "border-ink/10 text-ink hover:bg-primary/10"
-              }`}
-            >
-              {n}
-            </button>
-          ))}
-          <input
-            type="number"
-            min={1}
-            max={MAX_CUSTOM_DRAW_COUNT}
-            value={
-              customCountDraft || (isCustomCount ? String(drawCount) : "")
-            }
-            onChange={(e) => setCustomCountDraft(e.target.value)}
-            onBlur={commitCustomCount}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            placeholder="Annet"
-            aria-label="Annet antall elever å trekke"
-            className={`min-h-touch w-20 rounded-xl2 border-2 bg-surface px-2 py-2 text-center font-body text-lg text-ink ${
-              isCustomCount ? "border-primary" : "border-ink/10"
-            }`}
-          />
-        </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-6 gap-y-3">
+          {!presenting && (
+            <div className="flex items-center gap-2">
+              <span className="text-lg">Antall</span>
+              <div className="join">
+                {DRAW_COUNT_PRESETS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => selectPreset(n)}
+                    disabled={spinning}
+                    aria-pressed={drawCount === n}
+                    className={`btn join-item btn-lg ${drawCount === n ? "btn-secondary" : ""}`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={MAX_CUSTOM_DRAW_COUNT}
+                value={customCountDraft || (isCustomCount ? String(drawCount) : "")}
+                onChange={(e) => setCustomCountDraft(e.target.value)}
+                onBlur={commitCustomCount}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                disabled={spinning}
+                placeholder="Annet"
+                aria-label="Annet antall elever å trekke"
+                className={`input w-24 text-center input-lg ${isCustomCount ? "input-secondary" : ""}`}
+              />
+            </div>
+          )}
 
-        <div className="mb-6 flex flex-wrap items-center justify-center gap-4">
           <button
             type="button"
             onClick={draw}
-            disabled={spinning || allDrawn || pool.length === 0}
-            className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-3 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
+            disabled={spinning || pool.length === 0}
+            className="btn min-w-72 text-2xl btn-xl btn-primary"
           >
-            <Dices size={26} aria-hidden="true" />
-            {spinning
-              ? "Trekker…"
-              : drawCount === 1
-                ? "Trekk elev"
-                : `Trekk ${drawCount} elever`}
+            <Dices className="size-7" aria-hidden="true" />
+            {spinning ? "Trekker…" : nextCount === 1 ? "Trekk elev" : `Trekk ${nextCount} elever`}
           </button>
 
-          <button
-            type="button"
-            onClick={handleUndo}
-            disabled={spinning || drawnStudents.length === 0}
-            className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-all duration-150 hover:bg-ink/5 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
-          >
-            <Undo2 size={22} aria-hidden="true" />
-            Angre trekk
-          </button>
-
-          <button
-            type="button"
-            onClick={handleReset}
-            className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-all duration-150 hover:bg-ink/5 active:scale-[0.97]"
-          >
-            <RotateCcw size={22} aria-hidden="true" />
-            Nullstill
-          </button>
+          {!presenting && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleUndo}
+                disabled={spinning || !canUndo}
+                className="btn btn-lg"
+              >
+                <Undo2 className="size-5" aria-hidden="true" />
+                Angre trekk
+              </button>
+              {resetButton}
+            </div>
+          )}
+          {presenting && allDrawn && resetButton}
         </div>
 
-        <label className="flex cursor-pointer items-center gap-3 font-body text-lg text-ink">
-          <input
-            type="checkbox"
-            checked={removeAfterDraw}
-            onChange={(e) => setRemoveAfterDraw(e.target.checked)}
-            className="h-6 w-6 cursor-pointer accent-primary"
-          />
-          Fjern {pluralElev(drawCount)} etter trekning (alle trekkes etter tur)
-        </label>
+        {!presenting && (
+          <label className="mx-auto flex min-h-11 shrink-0 cursor-pointer items-center gap-3 text-lg">
+            <input
+              type="checkbox"
+              checked={removeAfterDraw}
+              onChange={(e) => setRemoveAfterDraw(e.target.checked)}
+              disabled={spinning}
+              className="toggle toggle-primary"
+            />
+            Trekk hver elev bare én gang
+          </label>
+        )}
       </div>
 
-      {!historyOpen && students.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setHistoryOpen(true)}
-          aria-label="Vis trekkhistorikk"
-          className="absolute right-0 top-1/2 z-20 flex -translate-y-1/2 cursor-pointer items-center gap-2 rounded-l-xl2 border-2 border-r-0 border-ink/10 bg-surface px-3 py-4 font-heading text-sm font-semibold text-ink shadow-clay transition-colors hover:bg-primary/10"
-        >
-          <History size={20} aria-hidden="true" />
-        </button>
-      )}
-
-      <aside
-        className={`absolute inset-y-0 right-0 z-20 flex w-full shrink-0 flex-col border-l-2 border-ink/10 bg-surface p-5 text-left shadow-clay transition-transform duration-300 sm:w-96 ${
-          students.length === 0 ? "hidden" : ""
-        } ${historyOpen ? "translate-x-0" : "translate-x-full"}`}
-      >
-        <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
-          <h3 className="font-heading text-xl font-semibold text-ink">
-            Trekkhistorikk
-          </h3>
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(false)}
-            aria-label="Skjul trekkhistorikk"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-ink/10"
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </div>
-        <ul className="grid min-h-0 flex-1 grid-cols-2 content-start gap-2 overflow-y-auto">
-          {students.map((name) => {
-            const order = drawnStudents.indexOf(name);
-            const isDrawn = order !== -1;
-            return (
+      {historyOpen && !presenting && (
+        <aside className="flex max-h-[35%] min-h-0 w-full shrink-0 flex-col rounded-box border border-base-300 bg-base-100 p-5 shadow-clay @min-[56rem]:max-h-none @min-[56rem]:w-80 @min-[120rem]:w-[40rem]">
+          <h2 className="mb-3 shrink-0 font-heading text-xl font-bold">Trekkhistorikk</h2>
+          <ul className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-x-4 overflow-y-auto @min-[56rem]:grid-cols-1 @min-[120rem]:grid-cols-2">
+            {students.map((name, i) => (
               <li
-                key={name}
-                className={`flex items-center gap-3 rounded-xl2 px-3 py-2 font-body text-base transition-colors duration-300 ${
-                  isDrawn
-                    ? "bg-accent-lime/10 text-ink/60 line-through"
-                    : "text-ink"
+                key={`${name}-${i}`}
+                className={`flex items-center gap-3 py-1.5 text-lg ${
+                  order[i] ? "text-ink-muted line-through" : ""
                 }`}
               >
                 <span
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-heading text-sm font-semibold ${
-                    isDrawn
-                      ? "bg-accent-lime/40 text-ink"
-                      : "bg-ink/5 text-ink/40"
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-full font-heading font-bold ${
+                    order[i] ? "bg-accent-lime text-accent-ink" : "bg-base-200"
                   }`}
                 >
-                  {isDrawn ? order + 1 : ""}
+                  {order[i]}
                 </span>
-                {name}
+                <span className="min-w-0 break-words">{name}</span>
               </li>
-            );
-          })}
-        </ul>
-      </aside>
-    </div>
+            ))}
+          </ul>
+        </aside>
+      )}
+    </ModulePage>
   );
 }
 

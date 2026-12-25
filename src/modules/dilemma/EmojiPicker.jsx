@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from "react";
-import { Smile, X, Search } from "lucide-react";
+import { useState } from "react";
+import { Smile } from "lucide-react";
+import Modal from "../../components/ui/Modal";
 
 const EMOJI_CATEGORIES = [
   {
@@ -20,126 +21,72 @@ const EMOJI_CATEGORIES = [
   },
   {
     name: "Ansikter og humør",
-    emojis: ["😊", "😎", "🤔", "🥷", "🥳", "😴", "😍", "😱", "🤩", "😇", "🤠", "🧐", "😈", "🤖"],
+    emojis: ["😊", "😎", "🤔", "🥷", "🥳", "😴", "😍", "😱", "🤩", "😇", "🤠", "🧐", "😈"],
   },
 ];
 
-export function EmojiPickerPopover({ currentEmoji, onSelect, onClose }) {
-  const [activeCategory, setActiveCategory] = useState(0);
-  const [search, setSearch] = useState("");
+export function EmojiPickerModal({ currentEmoji, onSelect, onClose }) {
   const [customEmoji, setCustomEmoji] = useState("");
-  const popoverRef = useRef(null);
 
-  useEffect(() => {
-    function handleClickOutside(e) {
-      if (popoverRef.current && !popoverRef.current.contains(e.target)) {
-        onClose();
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
-
-  const filteredEmojis = search.trim()
-    ? EMOJI_CATEGORIES.flatMap((cat) => cat.emojis).filter((e) => e.includes(search))
-    : EMOJI_CATEGORIES[activeCategory].emojis;
-
-  function handleCustomSubmit(e) {
-    e.preventDefault();
-    if (customEmoji.trim()) {
-      onSelect(customEmoji.trim());
-      onClose();
-    }
+  function choose(emoji) {
+    onSelect(emoji);
+    onClose();
   }
 
   return (
-    <div
-      ref={popoverRef}
-      className="absolute z-40 mt-2 w-72 rounded-2xl border-2 border-ink/10 bg-surface p-3 shadow-clay animate-modal-in"
+    <Modal
+      title="Velg emoji"
+      icon={Smile}
+      onClose={onClose}
+      actions={
+        currentEmoji && (
+          <button type="button" onClick={() => choose("")} className="btn btn-soft btn-error">
+            Fjern emoji
+          </button>
+        )
+      }
     >
-      <div className="flex items-center justify-between border-b border-ink/10 pb-2 mb-2">
-        <div className="flex items-center gap-1.5 font-heading text-sm font-bold text-ink">
-          <Smile size={16} className="text-primary" />
-          <span>Velg ikon / emoji</span>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex h-6 w-6 items-center justify-center rounded-full text-ink/50 hover:bg-ink/10 hover:text-ink"
-        >
-          <X size={14} />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (customEmoji.trim()) choose(customEmoji.trim());
+        }}
+        className="join mb-5"
+      >
+        <input
+          type="text"
+          value={customEmoji}
+          onChange={(e) => setCustomEmoji(e.target.value)}
+          placeholder="Lim inn en annen"
+          aria-label="Egen emoji"
+          className="input join-item w-52"
+        />
+        <button type="submit" className="btn join-item">
+          Bruk
         </button>
-      </div>
-
-      {/* Quick Category Buttons */}
-      <div className="flex gap-1 overflow-x-auto pb-2 scrollbar-none mb-2">
-        {EMOJI_CATEGORIES.map((cat, idx) => (
-          <button
-            key={cat.name}
-            type="button"
-            onClick={() => {
-              setActiveCategory(idx);
-              setSearch("");
-            }}
-            className={`whitespace-nowrap rounded-lg px-2.5 py-1 font-heading text-xs font-bold transition-colors ${
-              activeCategory === idx && !search
-                ? "bg-primary text-white shadow-xs"
-                : "bg-ink/10 text-ink hover:bg-ink/20"
-            }`}
-          >
-            {cat.name}
-          </button>
+      </form>
+      <div className="space-y-4">
+        {EMOJI_CATEGORIES.map((category) => (
+          <section key={category.name}>
+            <h3 className="mb-1 font-semibold text-ink-muted">{category.name}</h3>
+            <div className="flex flex-wrap gap-1">
+              {category.emojis.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => choose(emoji)}
+                  aria-pressed={currentEmoji === emoji}
+                  className={`btn btn-square text-2xl ${
+                    currentEmoji === emoji ? "btn-primary" : "btn-ghost"
+                  }`}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
-
-      {/* Emojis Grid */}
-      <div className="grid grid-cols-6 gap-1.5 max-h-44 overflow-y-auto p-1 border rounded-xl border-ink/10 bg-background/50">
-        {filteredEmojis.map((emoji, idx) => (
-          <button
-            key={idx}
-            type="button"
-            onClick={() => {
-              onSelect(emoji);
-              onClose();
-            }}
-            className={`flex h-9 w-9 items-center justify-center rounded-lg text-xl transition-transform hover:scale-125 hover:bg-primary/20 ${
-              currentEmoji === emoji ? "bg-primary/20 ring-2 ring-primary" : ""
-            }`}
-          >
-            {emoji}
-          </button>
-        ))}
-      </div>
-
-      {/* Custom Emoji / Clear */}
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-ink/10 pt-2">
-        <form onSubmit={handleCustomSubmit} className="flex flex-1 gap-1">
-          <input
-            type="text"
-            value={customEmoji}
-            onChange={(e) => setCustomEmoji(e.target.value)}
-            placeholder="Egen emoji..."
-            className="w-full rounded-lg border border-ink/20 bg-surface px-2.5 py-1 text-xs font-medium text-ink focus:border-primary focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-primary px-2.5 py-1 font-heading text-xs font-bold text-white hover:bg-primary-hover shadow-xs"
-          >
-            Bruk
-          </button>
-        </form>
-
-        <button
-          type="button"
-          onClick={() => {
-            onSelect("");
-            onClose();
-          }}
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1 font-heading text-xs font-bold text-destructive hover:bg-destructive/20 whitespace-nowrap"
-        >
-          Fjern
-        </button>
-      </div>
-    </div>
+    </Modal>
   );
 }

@@ -5,17 +5,20 @@ function HangmanKeyboard({ language, word, guessedLetters, onGuess, disabled }) 
   const upperWord = word?.toUpperCase() ?? "";
 
   return (
-    <div className="flex flex-wrap justify-center gap-1.5" role="group" aria-label="Bokstaver">
+    <div
+      className="grid w-full grid-cols-[repeat(auto-fit,minmax(max(2.75rem,min(5.4cqw,9cqh)),1fr))] gap-[min(0.5rem,1cqh)]"
+      role="group"
+      aria-label="Bokstaver"
+    >
       {alphabet.map((letter) => {
         const guessed = isLetterGuessed(letter, guessedLetters);
         const correct = guessed && upperWord.includes(letter);
-        const wrong = guessed && !correct;
 
         const stateClasses = correct
-          ? "bg-guess-correct text-white border-guess-correct"
-          : wrong
-            ? "bg-guess-absent text-white border-guess-absent"
-            : "border-ink/10 bg-surface text-ink hover:bg-primary/10";
+          ? "bg-guess-correct text-white dark:text-accent-ink"
+          : guessed
+            ? "bg-guess-absent text-white opacity-60"
+            : "cursor-pointer border border-base-300 bg-base-100 text-ink shadow-clay hover:border-primary";
 
         return (
           <button
@@ -24,7 +27,7 @@ function HangmanKeyboard({ language, word, guessedLetters, onGuess, disabled }) 
             disabled={disabled || guessed}
             onClick={() => onGuess(letter)}
             aria-pressed={guessed}
-            className={`flex min-h-touch min-w-10 cursor-pointer items-center justify-center rounded-xl2 border-2 px-2 font-heading text-lg font-bold uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${stateClasses}`}
+            className={`grid h-[max(2.75rem,min(5.4cqw,9cqh))] place-items-center rounded-field font-heading text-[max(1.25rem,min(2.8cqw,5cqh))] font-bold uppercase ${stateClasses}`}
           >
             {letter}
           </button>

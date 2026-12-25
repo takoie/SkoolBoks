@@ -1,12 +1,15 @@
 import { useState, useEffect, useRef } from "react";
+import { Megaphone, Pause, Play } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
+import { getGroupTotal } from "../../lib/stiansGame";
 
 export default function StiansWriting() {
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
   const currentLetter = useAppStore((s) => s.stiansGame.currentLetter);
   const categories = useAppStore((s) => s.stiansGame.categories);
   const groups = useAppStore((s) => s.stiansGame.groups);
+  const scores = useAppStore((s) => s.stiansGame.scores);
   const timerSeconds = useAppStore((s) => s.stiansGame.timerSeconds);
   const roundMode = useAppStore((s) => s.stiansGame.roundMode);
   const stopStiansWriting = useAppStore((s) => s.stopStiansWriting);
@@ -59,71 +62,78 @@ export default function StiansWriting() {
   const mm = Math.floor(remaining / 60).toString().padStart(2, "0");
   const ss = (remaining % 60).toString().padStart(2, "0");
 
+  const urgent = remaining > 0 && remaining <= 10;
+
   return (
-    <div className="mx-auto max-w-4xl text-center">
-      <div
-        role="status"
-        aria-live="polite"
-        className="mb-6 flex min-h-[160px] w-full items-center justify-center rounded-xl2 border-2 border-ink/10 bg-surface shadow-clay"
-      >
-        <span className="font-heading text-7xl font-bold text-primary">
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 @min-[56rem]:flex-row">
+        <div
+          role="status"
+          aria-live="polite"
+          className="grid min-h-0 flex-1 place-items-center overflow-hidden rounded-box bg-primary font-heading text-[min(30cqw,52cqh)] leading-none font-extrabold text-primary-content shadow-clay"
+        >
           {currentLetter}
-        </span>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[2cqh] overflow-y-auto rounded-box border border-base-300 bg-base-100 p-4 text-center shadow-clay">
+          {isTimed && (
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <p
+                className={`font-heading text-[min(13cqw,24cqh)] leading-none font-extrabold tabular-nums ${
+                  urgent ? "text-accent-coral-ink" : "text-ink"
+                }`}
+              >
+                {mm}:{ss}
+              </p>
+              <button
+                type="button"
+                onClick={() => setRunning((r) => !r)}
+                disabled={remaining === 0}
+                aria-label={running ? "Pause" : "Fortsett"}
+                title={running ? "Pause" : "Fortsett"}
+                className="btn btn-circle btn-lg"
+              >
+                {running ? (
+                  <Pause className="size-6" aria-hidden="true" />
+                ) : (
+                  <Play className="size-6" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          )}
+          <ul className="flex flex-wrap justify-center gap-[min(1cqw,1.5cqh)] font-heading text-[max(1.125rem,min(2.6cqw,4.6cqh))] leading-tight font-bold">
+            {categories.map((name) => (
+              <li key={name} className="rounded-field bg-base-200 px-[0.6em] py-[0.25em]">
+                {name}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
 
-      <p className="mb-2 font-body text-lg text-ink/70">
-        Kategorier: {categories.join(", ")}
-      </p>
-
-      {isTimed && (
-        <>
-          <div
-            className={`mb-6 font-heading text-5xl font-bold ${
-              remaining > 0 && remaining <= 10
-                ? "text-accent-coral-ink"
-                : "text-ink"
-            }`}
-            style={{ fontVariantNumeric: "tabular-nums" }}
-          >
-            {mm}:{ss}
-          </div>
-
-          <div className="mb-8 flex items-center justify-center gap-4">
+      <div className="shrink-0">
+        <p className="mb-2 text-center font-heading text-xl font-bold text-ink">
+          Første lag som er ferdig, roper «Stians game!»
+        </p>
+        <div className="flex flex-wrap items-stretch justify-center gap-2">
+          {groups.map((g) => (
             <button
+              key={g.id}
               type="button"
-              onClick={() => setRunning((r) => !r)}
-              disabled={remaining === 0}
-              className="min-h-touch cursor-pointer rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
+              onClick={() => handleShout(g.id)}
+              aria-label={`${g.name} ropte`}
+              className="btn flex-1 whitespace-nowrap btn-lg btn-accent"
             >
-              {running ? "Pause" : "Fortsett"}
+              <Megaphone className="size-6" aria-hidden="true" />
+              {g.name}
+              <span className="font-normal">{getGroupTotal(scores, g.id)} p</span>
             </button>
-          </div>
-        </>
-      )}
-
-      <p className="mb-3 font-heading text-lg font-semibold text-ink">
-        Gruppa som er ferdig roper "Stians game!":
-      </p>
-      <div className="mb-8 flex flex-wrap items-center justify-center gap-3">
-        {groups.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            onClick={() => handleShout(g.id)}
-            className="min-h-touch cursor-pointer rounded-xl2 border-2 border-accent-coral/40 bg-accent-coral/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-colors hover:bg-accent-coral/20"
-          >
-            {g.name} ropte!
+          ))}
+          <button type="button" onClick={handleManualStop} className="btn btn-lg">
+            Stopp uten lag
           </button>
-        ))}
+        </div>
       </div>
-
-      <button
-        type="button"
-        onClick={handleManualStop}
-        className="min-h-touch cursor-pointer rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-colors hover:bg-ink/5"
-      >
-        Stopp (uten lag)
-      </button>
     </div>
   );
 }

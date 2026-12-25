@@ -29,7 +29,7 @@ export default function Logo() {
       <motion.div
         className="flex items-center"
         animate={{
-          color: isTool ? "var(--color-accent-teal)" : "var(--color-ink)",
+          color: isTool ? "var(--color-accent)" : "#ffffff",
         }}
         transition={{ duration: 0.5, ease: "easeInOut" }}
       >

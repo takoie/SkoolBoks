@@ -1,8 +1,8 @@
 import { WORD_LENGTH, MAX_ATTEMPTS, TILE_STATUS } from "../../lib/gjette";
 
 const STATUS_CLASSES = {
-  [TILE_STATUS.CORRECT]: "border-guess-correct bg-guess-correct text-white",
-  [TILE_STATUS.PRESENT]: "border-guess-present bg-guess-present text-white",
+  [TILE_STATUS.CORRECT]: "border-guess-correct bg-guess-correct text-white dark:text-accent-ink",
+  [TILE_STATUS.PRESENT]: "border-guess-present bg-guess-present text-white dark:text-accent-ink",
   [TILE_STATUS.ABSENT]: "border-guess-absent bg-guess-absent text-white",
 };
 
@@ -10,12 +10,12 @@ function Tile({ letter, status, isShaking, isRevealing, delay }) {
   const stateClasses = status
     ? STATUS_CLASSES[status]
     : letter
-      ? "border-ink/40 bg-surface text-ink"
-      : "border-ink/15 bg-surface text-ink";
+      ? "border-ink-subtle bg-base-100 text-ink"
+      : "border-base-300 bg-base-100 text-ink";
 
   return (
     <span
-      className={`flex h-14 w-14 items-center justify-center rounded-xl2 border-2 font-heading text-3xl font-bold uppercase transition-colors duration-300 sm:h-16 sm:w-16 ${stateClasses} ${
+      className={`grid size-[min(15cqh,18cqw)] place-items-center rounded-[14%] border-2 font-heading text-[min(9cqh,11cqw)] leading-none font-extrabold uppercase ${stateClasses} ${
         isShaking ? "animate-guess-shake" : ""
       } ${isRevealing ? "animate-tile-flip" : ""}`}
       style={isRevealing ? { animationDelay: `${delay}ms` } : undefined}
@@ -38,7 +38,7 @@ function GjetteBoard({ guesses, currentGuess, isShaking, revealingRow }) {
         : new Array(WORD_LENGTH).fill(" ");
 
     rows.push(
-      <div key={r} className="flex gap-2">
+      <div key={r} className="flex gap-[min(1.4cqh,1.6cqw)]">
         {letters.map((letter, c) => (
           <Tile
             key={c}
@@ -53,7 +53,11 @@ function GjetteBoard({ guesses, currentGuess, isShaking, revealingRow }) {
     );
   }
 
-  return <div className="flex flex-col gap-2">{rows}</div>;
+  return (
+    <div className="grid min-h-0 w-full flex-1 place-content-center gap-[min(1.4cqh,1.6cqw)] [container-type:size]">
+      {rows}
+    </div>
+  );
 }
 
 export default GjetteBoard;

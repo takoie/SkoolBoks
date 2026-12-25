@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Plus, Trash2, Play } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
-import { getWinner } from "../../lib/stiansGame";
+import { getGroupTotal, getWinner } from "../../lib/stiansGame";
+import ModulePage from "../../components/ui/ModulePage";
+import Modal from "../../components/ui/Modal";
 
 const UNFINISHED_PHASE_LABELS = {
   idle: "Klar for å trekke bokstav",
@@ -20,44 +22,26 @@ function formatHistoryDate(iso) {
 
 function ConfirmNewGameDialog({ unfinishedLabel, onCancel, onConfirm }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="confirm-new-game-title"
-        aria-describedby="confirm-new-game-desc"
-        className="w-full max-w-md animate-pop-in rounded-xl2 border-2 border-ink/10 bg-surface p-6 shadow-clay"
-      >
-        <h3
-          id="confirm-new-game-title"
-          className="mb-2 font-heading text-2xl font-bold text-ink"
-        >
-          Avslutte pågående spill?
-        </h3>
-        <p id="confirm-new-game-desc" className="mb-6 text-lg text-ink/70">
-          Dere har et spill i gang ({unfinishedLabel.toLowerCase()}). Hvis du
-          starter et nytt spill nå, blir det pågående spillet avbrutt og lagt
-          i historikken.
-        </p>
-        <div className="flex flex-wrap justify-end gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            autoFocus
-            className="min-h-touch cursor-pointer rounded-xl2 border-2 border-ink/10 px-5 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-          >
+    <Modal
+      title="Avslutte spillet som pågår?"
+      size="sm"
+      onClose={onCancel}
+      actions={
+        <>
+          <button type="button" onClick={onCancel} className="btn">
             Avbryt
           </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="min-h-touch cursor-pointer rounded-xl2 bg-destructive px-5 py-2 font-heading font-semibold text-white transition-colors hover:bg-destructive/90"
-          >
+          <button type="button" onClick={onConfirm} className="btn btn-error">
             Avslutt og start nytt
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <p className="text-lg">
+        Dere har et spill i gang ({unfinishedLabel.toLowerCase()}). Hvis du starter et nytt spill
+        nå, blir det gamle avbrutt og lagt i historikken.
+      </p>
+    </Modal>
   );
 }
 
@@ -74,6 +58,10 @@ export default function StiansGameHome({ onEnterGame }) {
   const unfinishedLabel = UNFINISHED_PHASE_LABELS[stiansGame.phase];
 
   function handleNew() {
+    if (stiansGame.phase === "ended") {
+      handleConfirmNewGame();
+      return;
+    }
     if (stiansGame.phase !== "setup") {
       setConfirmingNewGame(true);
       return;
@@ -88,76 +76,67 @@ export default function StiansGameHome({ onEnterGame }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h2 className="font-heading text-3xl font-semibold text-ink">
-          Stians game
-        </h2>
+    <ModulePage
+      title="Stians game"
+      actions={
         <button
           type="button"
           onClick={handleNew}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-5 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover"
+          className={`btn ${unfinishedLabel ? "" : "btn-primary"}`}
         >
-          <Plus size={20} aria-hidden="true" />
-          Nytt Stians game
+          <Plus className="size-5" aria-hidden="true" />
+          Nytt spill
         </button>
-      </div>
-
+      }
+    >
       {unfinishedLabel && (
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-xl2 border-2 border-primary/40 bg-primary/10 p-5 shadow-clay">
+        <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-box bg-neutral p-6 text-neutral-content shadow-clay">
           <div>
-            <p className="font-heading text-xl font-semibold text-ink">
-              Du har et pågående spill
-            </p>
-            <p className="text-base text-ink/60">
-              {stiansGame.groups.length} lag · {unfinishedLabel}
+            <h2 className="text-2xl font-bold">Dere har et spill i gang</h2>
+            <p className="text-lg">
+              {stiansGame.groups.length} lag. {unfinishedLabel}.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onEnterGame}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-5 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover"
-          >
-            <Play size={18} aria-hidden="true" />
-            Fortsett spill
+          <button type="button" onClick={onEnterGame} className="btn btn-lg btn-accent">
+            <Play className="size-6" aria-hidden="true" />
+            Fortsett spillet
           </button>
         </div>
       )}
 
-      <h3 className="mb-3 font-heading text-xl font-semibold text-ink">
-        Tidligere spill
-      </h3>
+      <h2 className="mb-3 text-2xl font-bold text-ink">Tidligere spill</h2>
       {history.length === 0 ? (
-        <p className="text-lg text-ink/60">Ingen tidligere spill ennå.</p>
+        <p className="text-lg text-ink-muted">Ingen tidligere spill ennå.</p>
       ) : (
-        <ul className="flex flex-col gap-4">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,24rem),1fr))] gap-4">
           {history.map((entry) => {
-            const winner = getWinner(entry.groups, entry.scores);
+            const leader = getWinner(entry.groups, entry.scores);
+            const total = leader ? getGroupTotal(entry.scores, leader.id) : 0;
             return (
               <li
                 key={entry.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-xl2 border-2 border-ink/10 bg-surface p-5 shadow-clay"
+                className="flex items-center justify-between gap-4 rounded-box border border-base-300 bg-base-100 p-5 shadow-clay"
               >
-                <div>
-                  <p className="font-heading text-xl font-semibold text-ink">
-                    {entry.wasAbandoned
-                      ? "Avbrutt spill"
-                      : winner
-                        ? `${winner.name} vant`
-                        : "Spill fullført"}
-                  </p>
-                  <p className="text-base text-ink/60">
-                    {formatHistoryDate(entry.endedAt)} · {entry.groups.length}{" "}
-                    lag · {entry.categories.length} kategorier
+                <div className="min-w-0">
+                  <h3 className="truncate text-xl font-bold text-ink">
+                    {total > 0
+                      ? `${leader.name} ${entry.wasAbandoned ? "ledet" : "vant"} (${total} poeng)`
+                      : "Ingen poeng delt ut"}
+                  </h3>
+                  <p className="text-ink-muted">
+                    {formatHistoryDate(entry.endedAt)}, {entry.groups.length} lag,{" "}
+                    {entry.categories.length}{" "}
+                    {entry.categories.length === 1 ? "kategori" : "kategorier"}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => deleteStiansHistoryEntry(entry.id)}
-                  aria-label="Slett fra historikk"
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  aria-label="Slett fra historikken"
+                  title="Slett fra historikken"
+                  className="btn btn-square btn-ghost btn-error"
                 >
-                  <Trash2 size={20} aria-hidden="true" />
+                  <Trash2 className="size-5" aria-hidden="true" />
                 </button>
               </li>
             );
@@ -172,6 +151,6 @@ export default function StiansGameHome({ onEnterGame }) {
           onConfirm={handleConfirmNewGame}
         />
       )}
-    </div>
+    </ModulePage>
   );
 }

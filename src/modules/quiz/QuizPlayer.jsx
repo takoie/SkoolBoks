@@ -1,8 +1,8 @@
 import { useState } from "react";
 import {
-  ArrowLeft,
   Eye,
   EyeOff,
+  Grid3x3,
   Minus,
   Plus,
   RotateCcw,
@@ -11,6 +11,9 @@ import {
 } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
+import { usePresenting } from "../../lib/appWindow";
+import ModulePage from "../../components/ui/ModulePage";
+import FitText from "../../components/ui/FitText";
 
 function makeInitialBoard(quiz) {
   const board = {};
@@ -43,6 +46,7 @@ function makeInitialTeams() {
 function QuizPlayer({ quizId, onDone }) {
   const quiz = useAppStore((s) => s.quizzes[quizId]);
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
+  const presenting = usePresenting();
   const [board, setBoard] = useState(() => makeInitialBoard(quiz));
   const [teams, setTeams] = useState(makeInitialTeams);
   const [activeCell, setActiveCell] = useState(null);
@@ -50,17 +54,9 @@ function QuizPlayer({ quizId, onDone }) {
 
   if (!quiz) {
     return (
-      <div className="mx-auto max-w-2xl text-center">
-        <p className="mb-4 text-lg text-ink/70">Fant ikke quizen.</p>
-        <button
-          type="button"
-          onClick={onDone}
-          className="mx-auto flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-5 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-        >
-          <ArrowLeft size={20} aria-hidden="true" />
-          Tilbake til quizliste
-        </button>
-      </div>
+      <ModulePage title="Jeopardy" onBack={onDone} backLabel="Tilbake til quizlisten">
+        <p className="text-lg text-ink-muted">Fant ikke quizen.</p>
+      </ModulePage>
     );
   }
 
@@ -123,178 +119,178 @@ function QuizPlayer({ quizId, onDone }) {
       }
     : null;
 
+  // Sizes follow whichever runs out first: column width or row height.
+  const rowCount = quiz.points.length + 1;
+  const cellFont = `max(1.25rem, min(${32 / quiz.categories.length}cqw, ${48 / rowCount}cqh))`;
+  const headFont = `max(1rem, min(${11 / quiz.categories.length}cqw, ${17 / rowCount}cqh))`;
+
   return (
-    <div className="w-full">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={onDone}
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-            aria-label="Tilbake til quizliste"
-          >
-            <ArrowLeft size={22} aria-hidden="true" />
-          </button>
-          <h2 className="font-heading text-3xl font-semibold text-ink">
-            {quiz.name}
+    <ModulePage
+      title={quiz.name}
+      onBack={activeCell ? closeCell : onDone}
+      backLabel={activeCell ? "Tilbake til brettet" : "Tilbake til quizlisten"}
+      width="full"
+      fill
+      hideHeader={presenting}
+      className="gap-3"
+      actions={
+        !activeCell && (
+          <>
+            <button type="button" onClick={addTeam} className="btn">
+              <UserPlus className="size-5" aria-hidden="true" />
+              Legg til lag
+            </button>
+            <button type="button" onClick={resetBoard} className="btn">
+              <RotateCcw className="size-5" aria-hidden="true" />
+              Nullstill brettet
+            </button>
+          </>
+        )
+      }
+    >
+      {activeCell ? (
+        <section className="flex min-h-0 flex-1 animate-fade-in flex-col gap-3 rounded-box border border-base-300 bg-base-100 p-[min(2cqw,3cqh)] shadow-clay">
+          <h2 className="shrink-0 text-center text-[max(1.25rem,min(2.4cqw,4cqh))] leading-tight font-bold text-primary">
+            {activeCategory.name}, {activePoint.value} poeng
           </h2>
-        </div>
-        <div className="flex flex-wrap items-center gap-4">
-          {teams.map((t) => (
-            <div
-              key={t.id}
-              className="flex items-center gap-2 rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-2 shadow-clay"
+          <FitText max={12} className="text-ink">
+            {activeCellData.question || "Ingen spørsmål skrevet inn."}
+          </FitText>
+          {answerVisible && (
+            <FitText
+              max={8}
+              boxClassName="animate-pop-in rounded-box bg-success p-3"
+              className="text-success-content"
             >
+              {activeCellData.answer || "Ingen fasit skrevet inn."}
+            </FitText>
+          )}
+          <div className="flex shrink-0 flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setAnswerVisible((v) => !v)}
+              className={`btn btn-lg ${answerVisible ? "" : "btn-primary"}`}
+            >
+              {answerVisible ? (
+                <EyeOff className="size-6" aria-hidden="true" />
+              ) : (
+                <Eye className="size-6" aria-hidden="true" />
+              )}
+              {answerVisible ? "Skjul svar" : "Vis svar"}
+            </button>
+            <button
+              type="button"
+              onClick={closeCell}
+              className={`btn btn-lg ${answerVisible ? "btn-primary" : ""}`}
+            >
+              <Grid3x3 className="size-6" aria-hidden="true" />
+              Til brettet
+            </button>
+          </div>
+        </section>
+      ) : (
+        <div
+          className="grid min-h-0 flex-1 gap-[min(0.75rem,1.4cqh)] overflow-y-auto"
+          style={{
+            gridTemplateColumns: `repeat(${quiz.categories.length}, minmax(0, 1fr))`,
+            gridTemplateRows: `minmax(2.75rem, 0.8fr) repeat(${quiz.points.length}, minmax(2.75rem, 1fr))`,
+          }}
+        >
+          {quiz.categories.map((cat) => (
+            <div
+              key={cat.id}
+              className="grid min-h-0 place-items-center overflow-hidden rounded-box bg-neutral px-2 text-center font-heading leading-tight font-bold text-neutral-content"
+              style={{ fontSize: headFont }}
+              title={cat.name}
+            >
+              <span className="line-clamp-2 max-w-full break-words">{cat.name}</span>
+            </div>
+          ))}
+
+          {quiz.points.map((point) =>
+            quiz.categories.map((cat) => {
+              const key = `${cat.id}-${point.id}`;
+              const used = board[key]?.used;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  disabled={used}
+                  onClick={() => openCell(cat.id, point.id)}
+                  aria-label={`${cat.name}, ${point.value} poeng${used ? ", brukt" : ""}`}
+                  className={`min-h-0 rounded-box font-heading leading-none font-extrabold transition-[background-color,transform] duration-150 ${
+                    used
+                      ? "cursor-default border border-dashed border-base-300"
+                      : "cursor-pointer bg-primary text-primary-content shadow-clay hover:bg-primary-hover active:scale-[0.97]"
+                  }`}
+                  style={{ fontSize: cellFont }}
+                >
+                  {used ? "" : point.value}
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      <ul className="flex shrink-0 flex-wrap justify-center gap-3" aria-label="Lag og poeng">
+        {teams.map((t) => (
+          <li
+            key={t.id}
+            className="flex min-w-60 flex-1 items-center gap-2 rounded-box border border-base-300 bg-base-100 px-3 py-1.5 shadow-clay"
+          >
+            {activeCell && (
+              <button
+                type="button"
+                onClick={() => adjustScore(t.id, -activePoint.value)}
+                aria-label={`Trekk ${activePoint.value} poeng fra ${t.name}`}
+                className="btn btn-square btn-soft btn-error"
+              >
+                <Minus className="size-6" aria-hidden="true" />
+              </button>
+            )}
+            {activeCell || presenting ? (
+              <span className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-ink">
+                {t.name}
+              </span>
+            ) : (
               <input
                 type="text"
                 value={t.name}
                 onChange={(e) => renameTeam(t.id, e.target.value)}
                 aria-label="Lagnavn"
-                className="w-24 bg-transparent font-heading text-xl font-semibold text-ink focus:outline-none"
+                className="input min-w-0 flex-1 input-ghost px-1 font-heading text-xl font-bold"
               />
-              <span className="font-heading text-xl font-semibold text-ink">
-                : {t.score}
-              </span>
-              {teams.length > 1 && (
+            )}
+            <span className="font-heading text-3xl font-extrabold text-ink tabular-nums">
+              {t.score}
+            </span>
+            {activeCell ? (
+              <button
+                type="button"
+                onClick={() => adjustScore(t.id, activePoint.value)}
+                aria-label={`Gi ${activePoint.value} poeng til ${t.name}`}
+                className="btn btn-square btn-success"
+              >
+                <Plus className="size-6" aria-hidden="true" />
+              </button>
+            ) : (
+              teams.length > 1 &&
+              !presenting && (
                 <button
                   type="button"
                   onClick={() => removeTeam(t.id)}
                   aria-label={`Fjern ${t.name}`}
-                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-ink/10 hover:text-ink"
+                  className="btn btn-square btn-ghost"
                 >
-                  <X size={16} aria-hidden="true" />
+                  <X className="size-5" aria-hidden="true" />
                 </button>
-              )}
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={addTeam}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-          >
-            <UserPlus size={20} aria-hidden="true" />
-            Legg til lag
-          </button>
-          <button
-            type="button"
-            onClick={resetBoard}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-          >
-            <RotateCcw size={20} aria-hidden="true" />
-            Nullstill brett
-          </button>
-        </div>
-      </div>
-
-      <div
-        className="grid gap-3"
-        style={{
-          gridTemplateColumns: `repeat(${quiz.categories.length}, minmax(0, 1fr))`,
-        }}
-      >
-        {quiz.categories.map((cat) => (
-          <div
-            key={cat.id}
-            className="min-h-touch rounded-xl2 border-2 border-primary/30 bg-primary/10 px-3 py-2 text-center font-heading text-lg font-semibold text-primary"
-          >
-            {cat.name}
-          </div>
-        ))}
-
-        {quiz.points.map((point) =>
-          quiz.categories.map((cat) => {
-            const key = `${cat.id}-${point.id}`;
-            const used = board[key]?.used;
-            return (
-              <button
-                key={key}
-                type="button"
-                disabled={used}
-                onClick={() => openCell(cat.id, point.id)}
-                className={`min-h-[100px] cursor-pointer rounded-xl2 border-2 font-heading text-3xl font-bold shadow-clay transition-all duration-200 ease-out ${
-                  used
-                    ? "cursor-not-allowed border-ink/5 bg-ink/5 text-ink/20"
-                    : "border-secondary/30 bg-secondary/10 text-secondary hover:-translate-y-1 hover:bg-secondary/20 active:translate-y-0 active:scale-[0.96] active:duration-75"
-                }`}
-              >
-                {used ? "" : point.value}
-              </button>
-            );
-          })
-        )}
-      </div>
-
-      {activeCell && (
-        <div className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-ink/60 p-6">
-          <div className="w-full max-w-2xl animate-modal-in rounded-xl2 bg-surface p-8 shadow-clay">
-            <div className="mb-4 flex items-start justify-between gap-4">
-              <h3 className="font-heading text-2xl font-semibold text-ink">
-                {activeCategory.name} — {activePoint.value} poeng
-              </h3>
-              <button
-                type="button"
-                onClick={closeCell}
-                aria-label="Lukk"
-                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink/60 transition-colors hover:bg-ink/10"
-              >
-                <X size={24} aria-hidden="true" />
-              </button>
-            </div>
-
-            <p className="mb-4 min-h-[80px] rounded-xl2 border-2 border-ink/10 bg-canvas p-4 font-body text-lg text-ink">
-              {activeCellData.question || "Ingen spørsmål skrevet inn."}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => setAnswerVisible((v) => !v)}
-              className="mb-6 flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-5 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-            >
-              {answerVisible ? (
-                <EyeOff size={20} aria-hidden="true" />
-              ) : (
-                <Eye size={20} aria-hidden="true" />
-              )}
-              {answerVisible ? "Skjul svar" : "Vis svar"}
-            </button>
-            {answerVisible && (
-              <p className="mb-6 rounded-xl2 border-2 border-accent-lime/40 bg-accent-lime/10 p-4 font-body text-lg text-ink">
-                {activeCellData.answer || "Ingen fasit skrevet inn."}
-              </p>
+              )
             )}
-
-            <div className="flex flex-wrap gap-4">
-              {teams.map((t) => (
-                <div
-                  key={t.id}
-                  className="flex items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2"
-                >
-                  <span className="font-heading font-semibold text-ink">
-                    {t.name}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => adjustScore(t.id, activePoint.value)}
-                    aria-label={`Gi poeng til ${t.name}`}
-                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-accent-lime/20 text-ink transition-colors hover:bg-accent-lime/40"
-                  >
-                    <Plus size={20} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => adjustScore(t.id, -activePoint.value)}
-                    aria-label={`Trekk poeng fra ${t.name}`}
-                    className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-accent-coral/20 text-ink transition-colors hover:bg-accent-coral/40"
-                  >
-                    <Minus size={20} aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+          </li>
+        ))}
+      </ul>
+    </ModulePage>
   );
 }
 

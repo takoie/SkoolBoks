@@ -1,401 +1,290 @@
-import React, { useRef, useState, useEffect, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useOrdskyStore } from "../store/useOrdskyStore";
+import { getBoard } from "../utils/nodeStyles";
 import SvgConnections from "./SvgConnections";
 import NodeComponent from "./NodeComponent";
-import NodeContextMenu from "./NodeContextMenu";
+import NodePanel from "./NodePanel";
+import { useDismiss } from "./useDismiss";
 
-export default function CanvasViewport({ viewportRef }) {
-  const session = useOrdskyStore((s) => s.getActiveSession());
+export const MIN_ZOOM = 0.3;
+export const MAX_ZOOM = 4;
+const DRAG_THRESHOLD = 4;
+const PANEL = { width: 270, height: 480 };
+
+export default function CanvasViewport({ session, viewportRef }) {
   const selectedNodeIds = useOrdskyStore((s) => s.selectedNodeIds);
   const setSelectedNodeIds = useOrdskyStore((s) => s.setSelectedNodeIds);
+  const setSelectedConnectionId = useOrdskyStore((s) => s.setSelectedConnectionId);
   const clearSelection = useOrdskyStore((s) => s.clearSelection);
   const setViewState = useOrdskyStore((s) => s.setViewState);
-  const updateNode = useOrdskyStore((s) => s.updateNode);
-  const updateNodeWithHistory = useOrdskyStore((s) => s.updateNodeWithHistory);
+  const pushHistory = useOrdskyStore((s) => s.pushHistory);
+  const moveNodes = useOrdskyStore((s) => s.moveNodes);
   const addNode = useOrdskyStore((s) => s.addNode);
   const addConnection = useOrdskyStore((s) => s.addConnection);
   const connectingFromId = useOrdskyStore((s) => s.connectingFromId);
   const setConnectingFromId = useOrdskyStore((s) => s.setConnectingFromId);
+  const editingNodeId = useOrdskyStore((s) => s.editingNodeId);
+  const setEditingNodeId = useOrdskyStore((s) => s.setEditingNodeId);
   const deleteSelected = useOrdskyStore((s) => s.deleteSelected);
   const addChildNode = useOrdskyStore((s) => s.addChildNode);
   const undo = useOrdskyStore((s) => s.undo);
   const redo = useOrdskyStore((s) => s.redo);
 
-  const viewState = session?.viewState || { zoom: 1, panX: 0, panY: 0 };
-  const canvasTheme = session?.canvasTheme || "light";
-  const nodes = session?.nodes || [];
+  const dragRef = useRef(null); // { type: "pan" | "nodes" | "marquee", ... }
+  const [marquee, setMarquee] = useState(null);
+  const [connectPosition, setConnectPosition] = useState(null);
+  const [panel, setPanel] = useState(null); // { x, y, nodeId }
+  const panelRef = useRef(null);
+  useDismiss(panelRef, Boolean(panel), () => setPanel(null));
 
-  // Drag & Viewport states
-  const [isPanning, setIsPanning] = useState(false);
-  const [panStart, setPanStart] = useState({ x: 0, y: 0 });
+  const { nodes, viewState } = session;
+  const board = getBoard(session.canvasTheme);
+  const panelNode = nodes.find((n) => n.id === panel?.nodeId);
 
-  // Multi-node dragging initial state map
-  const [dragInitialPositions, setDragInitialPositions] = useState(null);
-  const [dragStartCanvasPos, setDragStartCanvasPos] = useState(null);
+  function screenToCanvas(e) {
+    const rect = viewportRef.current.getBoundingClientRect();
+    return {
+      x: Math.round((e.clientX - rect.left - rect.width / 2 - viewState.panX) / viewState.zoom),
+      y: Math.round((e.clientY - rect.top - rect.height / 2 - viewState.panY) / viewState.zoom),
+    };
+  }
 
-  // Marquee selection box state
-  const [isSelectingMarquee, setIsSelectingMarquee] = useState(false);
-  const [marqueeStartPos, setMarqueeStartPos] = useState(null);
-  const [marqueeCurrentPos, setMarqueeCurrentPos] = useState(null);
-
-  // Context Menu state
-  const [contextMenu, setContextMenu] = useState(null);
-
-  const editingNodeId = useOrdskyStore((s) => s.editingNodeId);
-  const setEditingNodeId = useOrdskyStore((s) => s.setEditingNodeId);
-
-  const containerRef = useRef(null);
-
-  // Convert screen pixels to canvas coordinates
-  const screenToCanvas = useCallback(
-    (clientX, clientY) => {
-      if (!containerRef.current) return { x: 0, y: 0 };
-      const rect = containerRef.current.getBoundingClientRect();
-      const centerX = rect.width / 2;
-      const centerY = rect.height / 2;
-
-      const x = (clientX - rect.left - centerX - viewState.panX) / viewState.zoom;
-      const y = (clientY - rect.top - centerY - viewState.panY) / viewState.zoom;
-
-      return { x: Math.round(x), y: Math.round(y) };
-    },
-    [viewState]
-  );
-
-  // Keyboard navigation shortcuts
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+    function handleKeyDown(e) {
+      if (e.target.closest?.("input, textarea, select, [role=dialog]")) return;
+      if (document.querySelector('[role="dialog"]')) return;
 
       if (e.key === "Delete" || e.key === "Backspace") {
         e.preventDefault();
         deleteSelected();
-      } else if (e.key === "Tab") {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        if (selectedNodeIds.length > 0) {
-          addChildNode(selectedNodeIds[0]);
-        }
-      } else if (e.key === "Enter") {
+        if (e.shiftKey) redo();
+        else undo();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
-        if (selectedNodeIds.length > 0) {
-          const selected = nodes.find((n) => n.id === selectedNodeIds[0]);
-          if (selected) {
-            addNode({
-              text: "Ny undernode",
-              x: selected.x + 180,
-              y: selected.y + 60,
-              color: selected.color,
-            });
-          }
-        } else {
-          addNode({ text: "Nytt begrep", x: 0, y: 0 });
-        }
-      } else if (e.ctrlKey || e.metaKey) {
-        if (e.key === "z" || e.key === "Z") {
-          e.preventDefault();
-          if (e.shiftKey) redo();
-          else undo();
-        } else if (e.key === "y" || e.key === "Y") {
-          e.preventDefault();
-          redo();
-        }
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedNodeIds, nodes, deleteSelected, addChildNode, addNode, undo, redo]);
-
-  // Pointer Down on Background
-  const handlePointerDownBackground = (e) => {
-    setContextMenu(null);
-    if (e.target === containerRef.current || e.target.tagName === "svg") {
-      const isRightClick = e.button === 2;
-      const pos = screenToCanvas(e.clientX, e.clientY);
-
-      if (isRightClick || e.shiftKey) {
-        setIsSelectingMarquee(true);
-        setMarqueeStartPos(pos);
-        setMarqueeCurrentPos(pos);
-        clearSelection();
-      } else {
-        clearSelection();
-        setIsPanning(true);
-        setPanStart({ x: e.clientX - viewState.panX, y: e.clientY - viewState.panY });
-      }
-    }
-  };
-
-  // Node Drag Start
-  const handleStartNodeDrag = (e, nodeId) => {
-    setContextMenu(null);
-    const isTouch = !!e.touches;
-    const clientX = isTouch ? e.touches[0].clientX : e.clientX;
-    const clientY = isTouch ? e.touches[0].clientY : e.clientY;
-
-    const currentSelected = selectedNodeIds.includes(nodeId)
-      ? selectedNodeIds
-      : [nodeId];
-
-    if (!selectedNodeIds.includes(nodeId)) {
-      setSelectedNodeIds([nodeId]);
-    }
-
-    const pos = screenToCanvas(clientX, clientY);
-    setDragStartCanvasPos(pos);
-
-    const initialMap = {};
-    nodes.forEach((n) => {
-      if (currentSelected.includes(n.id)) {
-        initialMap[n.id] = { x: n.x, y: n.y };
-      }
-    });
-    setDragInitialPositions(initialMap);
-  };
-
-  // Connection Drag Start
-  const handleStartConnect = (e, nodeId) => {
-    setContextMenu(null);
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    setConnectingFromId(nodeId);
-    setMarqueeCurrentPos(screenToCanvas(clientX, clientY));
-  };
-
-  // Pointer Move
-  const handlePointerMove = (e) => {
-    const isTouch = !!e.touches;
-    const clientX = isTouch ? e.touches[0].clientX : e.clientX;
-    const clientY = isTouch ? e.touches[0].clientY : e.clientY;
-
-    if (isPanning) {
-      setViewState((vs) => ({
-        ...vs,
-        panX: clientX - panStart.x,
-        panY: clientY - panStart.y,
-      }));
-    } else if (isSelectingMarquee && marqueeStartPos) {
-      const currentPos = screenToCanvas(clientX, clientY);
-      setMarqueeCurrentPos(currentPos);
-
-      const minX = Math.min(marqueeStartPos.x, currentPos.x);
-      const maxX = Math.max(marqueeStartPos.x, currentPos.x);
-      const minY = Math.min(marqueeStartPos.y, currentPos.y);
-      const maxY = Math.max(marqueeStartPos.y, currentPos.y);
-
-      const enclosedIds = nodes
-        .filter((n) => n.x >= minX && n.x <= maxX && n.y >= minY && n.y <= maxY)
-        .map((n) => n.id);
-
-      setSelectedNodeIds(enclosedIds);
-    } else if (dragInitialPositions && dragStartCanvasPos) {
-      const pos = screenToCanvas(clientX, clientY);
-      const deltaX = pos.x - dragStartCanvasPos.x;
-      const deltaY = pos.y - dragStartCanvasPos.y;
-
-      Object.entries(dragInitialPositions).forEach(([id, initPos]) => {
-        updateNode(id, {
-          x: initPos.x + deltaX,
-          y: initPos.y + deltaY,
-        });
-      });
-    } else if (connectingFromId) {
-      setMarqueeCurrentPos(screenToCanvas(clientX, clientY));
-    }
-  };
-
-  // Pointer Up
-  const handlePointerUp = (e) => {
-    if (isPanning) setIsPanning(false);
-    if (isSelectingMarquee) {
-      setIsSelectingMarquee(false);
-      setMarqueeStartPos(null);
-      setMarqueeCurrentPos(null);
-    }
-    if (dragInitialPositions) {
-      Object.keys(dragInitialPositions).forEach((id) => {
-        const node = nodes.find((n) => n.id === id);
-        if (node) updateNodeWithHistory(id, { x: node.x, y: node.y });
-      });
-      setDragInitialPositions(null);
-      setDragStartCanvasPos(null);
-    }
-    if (connectingFromId) {
-      const clientX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
-      const clientY = e.changedTouches ? e.changedTouches[0].clientY : e.clientY;
-      const pos = screenToCanvas(clientX, clientY);
-
-      const targetNode = nodes.find((n) => {
-        if (n.id === connectingFromId) return false;
-        const dx = Math.abs(pos.x - n.x);
-        const dy = Math.abs(pos.y - n.y);
-        return dx < 75 && dy < 45;
-      });
-
-      if (targetNode) {
-        addConnection(connectingFromId, targetNode.id);
-      } else {
+        redo();
+      } else if (e.key === "Escape" && connectingFromId) {
+        e.preventDefault();
         setConnectingFromId(null);
+      } else if (e.target.closest?.("button")) {
+        // Tab and Enter keep their normal use on buttons.
+      } else if (selectedNodeIds.length > 0 && e.key === "Tab") {
+        e.preventDefault();
+        addChildNode(selectedNodeIds[0]);
+      } else if (selectedNodeIds.length > 0 && e.key === "Enter") {
+        e.preventDefault();
+        setEditingNodeId(selectedNodeIds[0]);
       }
-      setMarqueeCurrentPos(null);
     }
-  };
+    // Capture, so Escape is handled here before it ends fullscreen.
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [
+    selectedNodeIds,
+    connectingFromId,
+    deleteSelected,
+    addChildNode,
+    setConnectingFromId,
+    setEditingNodeId,
+    undo,
+    redo,
+  ]);
 
-  // Open Context Menu relative to container element, strictly clamped within bounds
-  const handleOpenNodeContextMenu = (e, nodeId) => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const menuWidth = 240;
-    const menuHeight = 360;
-
-    let relX = e.clientX - rect.left;
-    let relY = e.clientY - rect.top;
-
-    // Clamp X to fit within container
-    if (relX + menuWidth > rect.width) {
-      relX = rect.width - menuWidth - 16;
-    }
-    relX = Math.max(16, relX);
-
-    // Clamp Y to fit within container (prevents bottom cut-off!)
-    if (relY + menuHeight > rect.height) {
-      relY = Math.max(16, rect.height - menuHeight - 16);
-    }
-    relY = Math.max(16, relY);
-
-    setContextMenu({
-      position: { x: relX, y: relY },
-      nodeId,
-    });
-  };
-
-  // Wheel Zoom using non-passive native listener (fixes passive preventDefault browser error)
+  // React registers wheel listeners as passive, which cannot stop the page from scrolling.
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const handleWheelNative = (e) => {
+    const viewport = viewportRef.current;
+    function handleWheel(e) {
       e.preventDefault();
-      const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
-      setViewState((vs) => ({
-        ...vs,
-        zoom: Math.min(2.5, Math.max(0.3, vs.zoom * zoomFactor)),
-      }));
-    };
-
-    container.addEventListener("wheel", handleWheelNative, { passive: false });
-    return () => {
-      container.removeEventListener("wheel", handleWheelNative);
-    };
-  }, [setViewState]);
-
-  // Double click canvas to add new node
-  const handleDoubleClick = (e) => {
-    if (e.target === containerRef.current || e.target.tagName === "svg") {
-      const pos = screenToCanvas(e.clientX, e.clientY);
-      addNode({ text: "Nytt begrep", x: pos.x, y: pos.y });
+      const rect = viewport.getBoundingClientRect();
+      const x = e.clientX - rect.left - rect.width / 2;
+      const y = e.clientY - rect.top - rect.height / 2;
+      setViewState((view) => {
+        const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, view.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+        const ratio = zoom / view.zoom;
+        // The point under the pointer stays where it is.
+        return { zoom, panX: x - (x - view.panX) * ratio, panY: y - (y - view.panY) * ratio };
+      });
     }
-  };
+    viewport.addEventListener("wheel", handleWheel, { passive: false });
+    return () => viewport.removeEventListener("wheel", handleWheel);
+  }, [setViewState, viewportRef]);
 
-  const getThemeBackgroundClass = () => {
-    switch (canvasTheme) {
-      case "dark":
-        return "bg-slate-950 text-white";
-      case "dots":
-        return "bg-amber-50/40 text-slate-900";
-      case "light":
-      default:
-        return "bg-white text-slate-900";
+  function handlePointerDown(e) {
+    if (e.target.closest("button, input, [data-panel]")) return;
+    const nodeId = e.target.closest("[data-node-id]")?.dataset.nodeId;
+    const connectionId = e.target.closest("[data-connection-id]")?.dataset.connectionId;
+
+    // Moves focus out of a text field, which also saves it.
+    e.preventDefault();
+    document.activeElement?.blur?.();
+
+    if (connectingFromId) {
+      if (nodeId) addConnection(connectingFromId, nodeId);
+      setConnectingFromId(null);
+      setConnectPosition(null);
+      return;
     }
-  };
 
-  const getDotGridColor = () => {
-    return canvasTheme === "dark" ? "#334155" : "#cbd5e1";
-  };
+    const start = { startX: e.clientX, startY: e.clientY };
+    if (nodeId) {
+      const ids = selectedNodeIds.includes(nodeId) ? selectedNodeIds : [nodeId];
+      if (ids !== selectedNodeIds) setSelectedNodeIds(ids);
+      if (e.button !== 0) return;
+      const origins = nodes.filter((n) => ids.includes(n.id)).map(({ id, x, y }) => ({ id, x, y }));
+      dragRef.current = { type: "nodes", origins, ...start };
+    } else if (connectionId) {
+      setSelectedConnectionId(connectionId);
+    } else {
+      clearSelection();
+      if (e.button === 2 || e.shiftKey) {
+        dragRef.current = { type: "marquee", origin: screenToCanvas(e), ...start };
+      } else {
+        dragRef.current = {
+          type: "pan",
+          panX: viewState.panX,
+          panY: viewState.panY,
+          ...start,
+        };
+      }
+    }
+  }
 
-  const renderMarqueeBox = () => {
-    if (!isSelectingMarquee || !marqueeStartPos || !marqueeCurrentPos) return null;
+  function handlePointerMove(e) {
+    if (connectingFromId) {
+      setConnectPosition(screenToCanvas(e));
+      return;
+    }
+    const drag = dragRef.current;
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.hasMoved) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      drag.hasMoved = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      if (drag.type === "nodes") pushHistory();
+    }
 
-    const minX = Math.min(marqueeStartPos.x, marqueeCurrentPos.x);
-    const minY = Math.min(marqueeStartPos.y, marqueeCurrentPos.y);
-    const width = Math.abs(marqueeCurrentPos.x - marqueeStartPos.x);
-    const height = Math.abs(marqueeCurrentPos.y - marqueeStartPos.y);
+    if (drag.type === "pan") {
+      setViewState((view) => ({ ...view, panX: drag.panX + dx, panY: drag.panY + dy }));
+    } else if (drag.type === "nodes") {
+      moveNodes(
+        Object.fromEntries(
+          drag.origins.map(({ id, x, y }) => [
+            id,
+            { x: Math.round(x + dx / viewState.zoom), y: Math.round(y + dy / viewState.zoom) },
+          ])
+        )
+      );
+    } else {
+      const position = screenToCanvas(e);
+      const box = {
+        x: Math.min(drag.origin.x, position.x),
+        y: Math.min(drag.origin.y, position.y),
+        width: Math.abs(drag.origin.x - position.x),
+        height: Math.abs(drag.origin.y - position.y),
+      };
+      setMarquee(box);
+      setSelectedNodeIds(
+        nodes
+          .filter(
+            (n) =>
+              n.x >= box.x && n.x <= box.x + box.width && n.y >= box.y && n.y <= box.y + box.height
+          )
+          .map((n) => n.id)
+      );
+    }
+  }
 
-    return (
-      <div
-        style={{
-          transform: `translate(${minX}px, ${minY}px)`,
-          width: `${width}px`,
-          height: `${height}px`,
-        }}
-        className="absolute pointer-events-none rounded-xl border-2 border-primary bg-primary/10 shadow-xs z-30"
-      />
-    );
-  };
+  function handlePointerEnd() {
+    dragRef.current = null;
+    setMarquee(null);
+  }
+
+  function handleDoubleClick(e) {
+    if (e.target.closest("button, input, [data-panel], [data-connection-id]")) return;
+    const nodeId = e.target.closest("[data-node-id]")?.dataset.nodeId;
+    if (nodeId) setEditingNodeId(nodeId);
+    else addNode({ text: "Nytt begrep", ...screenToCanvas(e) });
+  }
+
+  function handleContextMenu(e) {
+    e.preventDefault();
+    const nodeId = e.target.closest("[data-node-id]")?.dataset.nodeId;
+    if (!nodeId) return;
+    const rect = viewportRef.current.getBoundingClientRect();
+    setPanel({
+      nodeId,
+      x: Math.max(8, Math.min(e.clientX - rect.left, rect.width - PANEL.width)),
+      y: Math.max(8, Math.min(e.clientY - rect.top, rect.height - PANEL.height)),
+    });
+  }
 
   return (
     <div
-      ref={(el) => {
-        containerRef.current = el;
-        if (viewportRef) viewportRef.current = el;
-      }}
-      onMouseDown={handlePointerDownBackground}
-      onMouseMove={handlePointerMove}
-      onMouseUp={handlePointerUp}
-      onTouchStart={handlePointerDownBackground}
-      onTouchMove={handlePointerMove}
-      onTouchEnd={handlePointerUp}
+      ref={viewportRef}
+      data-theme={board.theme}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
       onDoubleClick={handleDoubleClick}
-      onContextMenu={(e) => e.preventDefault()}
-      className={`relative h-full w-full overflow-hidden select-none transition-colors duration-200 ${getThemeBackgroundClass()} ${
-        isPanning ? "cursor-grabbing" : "cursor-grab"
+      onContextMenu={handleContextMenu}
+      style={{
+        backgroundColor: board.background,
+        backgroundImage:
+          "radial-gradient(color-mix(in srgb, var(--color-base-content) 18%, transparent) 1.5px, transparent 1.5px)",
+        backgroundSize: `${28 * viewState.zoom}px ${28 * viewState.zoom}px`,
+        backgroundPosition: `calc(50% + ${viewState.panX}px) calc(50% + ${viewState.panY}px)`,
+      }}
+      className={`relative min-h-0 flex-1 touch-none overflow-hidden rounded-box border border-base-300 bg-base-100 text-base-content select-none ${
+        connectingFromId ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"
       }`}
     >
-      {/* Background dot grid pattern */}
       <div
-        className="absolute inset-0 pointer-events-none opacity-40"
-        style={{
-          backgroundImage: `radial-gradient(${getDotGridColor()} 1.5px, transparent 1.5px)`,
-          backgroundSize: `${24 * viewState.zoom}px ${24 * viewState.zoom}px`,
-          backgroundPosition: `${viewState.panX}px ${viewState.panY}px`,
-        }}
-      />
-
-      {/* Pannable & Zoomable Canvas Center */}
-      <div
-        className="absolute left-1/2 top-1/2 h-0 w-0 overflow-visible transition-transform duration-75 ease-out"
+        className="absolute top-1/2 left-1/2 size-0"
         style={{
           transform: `translate(${viewState.panX}px, ${viewState.panY}px) scale(${viewState.zoom})`,
         }}
       >
-        {/* SVG Connections Overlay */}
-        <SvgConnections activeDragPos={marqueeCurrentPos} />
-
-        {/* Marquee Selection Rectangle */}
-        {renderMarqueeBox()}
-
-        {/* Nodes Layer */}
+        <SvgConnections session={session} connectPosition={connectPosition} />
+        {marquee && (
+          <div
+            style={{
+              transform: `translate(${marquee.x}px, ${marquee.y}px)`,
+              width: marquee.width,
+              height: marquee.height,
+            }}
+            className="pointer-events-none absolute border-2 border-primary bg-primary/10"
+          />
+        )}
         {nodes.map((node) => (
           <NodeComponent
             key={node.id}
             node={node}
+            tagColor={session.tagColors?.[node.tag] || "amber"}
             isSelected={selectedNodeIds.includes(node.id)}
-            isEditingExternal={editingNodeId === node.id}
-            onStartDrag={handleStartNodeDrag}
-            onStartConnect={handleStartConnect}
-            onContextMenu={handleOpenNodeContextMenu}
+            isEditing={editingNodeId === node.id}
           />
         ))}
       </div>
 
-      {/* Right Click Node Context Menu Popup */}
-      {contextMenu && (
-        <NodeContextMenu
-          position={contextMenu.position}
-          nodeId={contextMenu.nodeId}
-          onClose={() => setContextMenu(null)}
-          onStartEdit={() => setEditingNodeId(contextMenu.nodeId)}
-        />
+      {nodes.length === 0 && (
+        <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-2xl">
+          Dobbeltklikk på tavlen for å legge til et ord.
+        </p>
+      )}
+
+      {panelNode && (
+        <div
+          ref={panelRef}
+          data-panel
+          style={{ left: panel.x, top: panel.y }}
+          className="absolute z-20 max-h-[calc(100%-1rem)] cursor-default overflow-y-auto rounded-box border border-base-300 bg-base-100 shadow-xl"
+        >
+          <NodePanel node={panelNode} onClose={() => setPanel(null)} />
+        </div>
       )}
     </div>
   );

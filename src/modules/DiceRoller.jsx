@@ -1,9 +1,21 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dice5, Minus, Plus } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { playSound } from "../lib/sound";
+import { usePresenting } from "../lib/appWindow";
+import ModulePage from "../components/ui/ModulePage";
 
 const SIDE_OPTIONS = [4, 6, 8, 10, 12, 20];
+// Outline and colour per die type. `text` is the digit size relative to the
+// die, smaller where the shape is narrow.
+const DIE_STYLES = {
+  4: { fill: "bg-accent-peach text-accent-ink", clip: "polygon(50% 4%, 100% 96%, 0 96%)", text: 0.36, shift: "18%" },
+  6: { fill: "bg-primary text-primary-content", clip: "inset(4% round 16%)", text: 0.56 },
+  8: { fill: "bg-accent-teal text-accent-ink", clip: "polygon(50% 0, 100% 50%, 50% 100%, 0 50%)", text: 0.4 },
+  10: { fill: "bg-accent-gold text-accent-ink", clip: "polygon(50% 0, 100% 58%, 50% 100%, 0 58%)", text: 0.4, shift: "4%" },
+  12: { fill: "bg-accent-coral text-accent-ink", clip: "polygon(50% 2%, 100% 39%, 81% 98%, 19% 98%, 0 39%)", text: 0.46, shift: "4%" },
+  20: { fill: "bg-accent-violet text-accent-ink", clip: "polygon(50% 0, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%)", text: 0.46 },
+};
 const ROLL_STEPS = 10;
 const ROLL_BASE_DELAY = 60;
 
@@ -15,12 +27,20 @@ function DiceRoller() {
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
   const [numDice, setNumDice] = useState(2);
   const [sides, setSides] = useState(6);
+  // The type the shown values were rolled with, so changing the choice does not
+  // redraw an old d20 roll as d4.
+  const [rolledSides, setRolledSides] = useState(6);
   const [values, setValues] = useState(null);
   const [rolling, setRolling] = useState(false);
+  const timeoutRef = useRef(null);
+  const presenting = usePresenting();
+
+  useEffect(() => () => clearTimeout(timeoutRef.current), []);
 
   function roll() {
     if (rolling) return;
     setRolling(true);
+    setRolledSides(sides);
 
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
@@ -40,7 +60,7 @@ function DiceRoller() {
       playSound("tick", soundEnabled);
       step += 1;
       if (step < ROLL_STEPS) {
-        setTimeout(runStep, ROLL_BASE_DELAY + step * 8);
+        timeoutRef.current = setTimeout(runStep, ROLL_BASE_DELAY + step * 8);
       } else {
         setValues(final);
         setRolling(false);
@@ -52,92 +72,117 @@ function DiceRoller() {
 
   const sum = values?.reduce((a, b) => a + b, 0) ?? null;
 
+  const shown = values ?? [];
+  const die = DIE_STYLES[rolledSides];
+  // One row or two, whichever gives the bigger dice.
+  const n = shown.length;
+  const half = Math.ceil(n / 2);
+  const oneRow = `min(${92 / n - 3}cqw, 88cqh)`;
+  const twoRows = `min(${92 / half - 3}cqw, 43cqh)`;
+  const dieSize = `max(${oneRow}, ${twoRows})`;
+  // Wide enough for half the dice, so they split evenly; no real limit when one
+  // row won.
+  const rowWidth = `calc(${half} * (${dieSize} + 2.1cqw) + max(0px, (${oneRow} - ${twoRows}) * 999))`;
+
   return (
-    <div className="mx-auto flex max-w-4xl flex-col items-center text-center">
-      <h2 className="mb-2 font-heading text-3xl font-semibold text-ink">
-        Terningkast
-      </h2>
-      <p className="mb-8 text-lg text-ink/70">
-        Velg antall terninger og type, og kast.
-      </p>
-
-      <div className="mb-6 flex flex-wrap items-center justify-center gap-6">
-        <div className="flex items-center gap-3">
-          <span className="font-heading font-semibold text-ink">Antall</span>
-          <button
-            type="button"
-            onClick={() => setNumDice((n) => Math.max(1, n - 1))}
-            aria-label="Færre terninger"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-2 border-ink/10 text-ink transition-colors hover:bg-ink/5"
-          >
-            <Minus size={20} aria-hidden="true" />
-          </button>
-          <span className="w-8 font-heading text-2xl font-bold text-primary">
-            {numDice}
-          </span>
-          <button
-            type="button"
-            onClick={() => setNumDice((n) => Math.min(6, n + 1))}
-            aria-label="Flere terninger"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-2 border-ink/10 text-ink transition-colors hover:bg-ink/5"
-          >
-            <Plus size={20} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {SIDE_OPTIONS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setSides(s)}
-              className={`min-h-touch cursor-pointer rounded-xl2 border-2 px-4 py-2 font-heading font-semibold transition-colors ${
-                sides === s
-                  ? "border-primary bg-primary text-white"
-                  : "border-ink/10 text-ink hover:bg-ink/5"
-              }`}
+    <ModulePage title="Terningkast" width="full" fill hideHeader={presenting} className="gap-5">
+      <div className="flex min-h-0 flex-1 flex-col rounded-box border border-base-300 bg-base-100 p-5 shadow-clay">
+        <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
+          {values ? (
+            <div
+              className="flex flex-wrap items-center justify-center gap-x-[2cqw] gap-y-[3cqh]"
+              style={{ maxWidth: rowWidth }}
             >
-              d{s}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="mb-8 flex min-h-[160px] w-full flex-wrap items-center justify-center gap-4 rounded-xl2 border-2 border-ink/10 bg-surface px-8 py-10 shadow-clay">
-        {values ? (
-          values.map((v, i) => (
-            <span
-              key={`${i}-${v}`}
-              className={`flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 font-heading text-3xl font-bold text-primary ${
-                rolling ? "animate-fade-in" : "animate-pop-in"
-              }`}
-            >
-              {v}
+              {shown.map((v, i) => (
+              <span
+                key={`${i}-${v}`}
+                className={`flex shrink-0 items-center justify-center font-heading leading-none font-bold tabular-nums ${die.fill} ${
+                  rolling ? "animate-fade-in" : "animate-pop-in"
+                }`}
+                style={{ width: dieSize, height: dieSize, clipPath: die.clip }}
+              >
+                <span
+                  style={{
+                    fontSize: `calc(${dieSize} * ${die.text})`,
+                    translate: `0 ${die.shift ?? 0}`,
+                  }}
+                >
+                  {v}
+                </span>
+              </span>
+              ))}
+            </div>
+          ) : (
+            <span className="text-center font-heading text-[min(8cqw,30cqh)] leading-tight font-bold text-primary">
+              Klar for å kaste?
             </span>
-          ))
-        ) : (
-          <span className="font-heading text-2xl text-ink/50">
-            Klar for å kaste?
-          </span>
+          )}
+        </div>
+        {n > 1 && (
+          <p
+            aria-live="polite"
+            className={`shrink-0 pt-3 text-center font-heading text-5xl font-bold ${
+              rolling ? "invisible" : ""
+            }`}
+          >
+            Sum: {sum}
+          </p>
         )}
       </div>
 
-      {sum !== null && numDice > 1 && (
-        <p className="mb-6 font-heading text-xl font-semibold text-ink">
-          Sum: {sum}
-        </p>
-      )}
-
-      <button
-        type="button"
-        onClick={roll}
-        disabled={rolling}
-        className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-3 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
-      >
-        <Dice5 size={26} aria-hidden="true" />
-        {rolling ? "Kaster…" : "Kast"}
-      </button>
-    </div>
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-6 gap-y-3">
+        {!presenting && (
+          <>
+            <div className="flex items-center gap-2 text-lg">
+              Antall
+              <button
+                type="button"
+                onClick={() => setNumDice((c) => Math.max(1, c - 1))}
+                disabled={rolling || numDice === 1}
+                aria-label="Færre terninger"
+                className="btn btn-square btn-lg"
+              >
+                <Minus className="size-5" aria-hidden="true" />
+              </button>
+              <span className="w-10 text-center font-heading text-3xl font-bold">{numDice}</span>
+              <button
+                type="button"
+                onClick={() => setNumDice((c) => Math.min(6, c + 1))}
+                disabled={rolling || numDice === 6}
+                aria-label="Flere terninger"
+                className="btn btn-square btn-lg"
+              >
+                <Plus className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="join">
+              {SIDE_OPTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setSides(s)}
+                  disabled={rolling}
+                  aria-pressed={sides === s}
+                  aria-label={`${s} sider`}
+                  className={`btn join-item btn-lg ${sides === s ? "btn-secondary" : ""}`}
+                >
+                  d{s}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={roll}
+          disabled={rolling}
+          className="btn min-w-48 text-2xl btn-xl btn-primary"
+        >
+          <Dice5 className="size-7" aria-hidden="true" />
+          {rolling ? "Kaster…" : "Kast"}
+        </button>
+      </div>
+    </ModulePage>
   );
 }
 

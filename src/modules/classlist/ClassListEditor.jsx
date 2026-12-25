@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Plus, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
+import ModulePage from "../../components/ui/ModulePage";
 
 function parseNames(text) {
   return text
@@ -26,7 +27,7 @@ function ClassListEditor({ classId, onBack }) {
   }, [classId, activeClass.name]);
 
   // Takes one name (Enter) or many (pasted lines) and skips ones already in
-  // the list - names double as React keys and removal targets.
+  // the list.
   function addNames(text) {
     const known = new Set(activeClass.students.map((s) => s.toLowerCase()));
     const fresh = [];
@@ -44,12 +45,18 @@ function ClassListEditor({ classId, onBack }) {
     inputRef.current?.focus();
   }
 
-  function handleRemoveStudent(name) {
+  function handleRemoveStudent(index) {
     setStudents(
       classId,
-      activeClass.students.filter((s) => s !== name)
+      activeClass.students.filter((_, i) => i !== index)
     );
     resetDrawn(classId);
+  }
+
+  function commitName() {
+    const name = nameDraft.trim();
+    if (name) renameClass(classId, name);
+    else setNameDraft(activeClass.name);
   }
 
   function handlePaste(e) {
@@ -60,81 +67,78 @@ function ClassListEditor({ classId, onBack }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-4 flex cursor-pointer items-center gap-2 font-heading font-semibold text-primary transition-colors hover:text-primary-hover"
-      >
-        <ArrowLeft size={20} aria-hidden="true" />
-        Navnelister
-      </button>
-
-      <input
-        type="text"
-        value={nameDraft}
-        onChange={(e) => setNameDraft(e.target.value)}
-        onBlur={() => renameClass(classId, nameDraft)}
-        aria-label="Navn på listen"
-        className="mb-8 w-full rounded-xl2 border border-transparent bg-transparent px-2 py-1 font-heading text-3xl font-semibold text-ink transition-colors hover:border-ink/10 focus:border-primary focus:bg-surface focus:outline-none"
-      />
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          addNames(draft);
-        }}
-        className="mb-2 flex gap-3"
-      >
+    <ModulePage
+      onBack={onBack}
+      backLabel="Tilbake til navnelistene"
+      title={
         <input
-          ref={inputRef}
           type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onPaste={handlePaste}
-          placeholder="Skriv et navn og trykk Enter"
-          aria-label="Legg til navn"
-          className="min-h-touch min-w-0 flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2 font-body text-lg text-ink focus:border-primary focus:outline-none"
+          value={nameDraft}
+          onChange={(e) => setNameDraft(e.target.value)}
+          onBlur={commitName}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          aria-label="Navn på listen"
+          className="w-full rounded-field border border-transparent bg-transparent px-2 py-1 transition-colors hover:border-base-300 focus:border-primary focus:bg-base-100 focus:outline-none"
         />
-        <button
-          type="submit"
-          disabled={draft.trim().length === 0}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-6 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
+      }
+      className="gap-5"
+    >
+      <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-clay">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            addNames(draft);
+          }}
+          className="flex gap-2"
         >
-          <Plus size={20} aria-hidden="true" />
-          Legg til
-        </button>
-      </form>
-      <p className="mb-8 text-sm text-ink/60">
-        Har du en hel liste? Lim den inn her, ett navn per linje.
-      </p>
+          <input
+            ref={inputRef}
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onPaste={handlePaste}
+            placeholder="Skriv et navn og trykk Enter"
+            aria-label="Legg til navn"
+            className="input min-w-0 flex-1 input-lg"
+          />
+          <button
+            type="submit"
+            disabled={draft.trim().length === 0}
+            className="btn btn-lg btn-primary"
+          >
+            <Plus className="size-5" aria-hidden="true" />
+            Legg til
+          </button>
+        </form>
+        <p className="mt-3 text-ink-muted">
+          Har du en hel liste? Lim den inn her, ett navn per linje.
+        </p>
+      </div>
 
-      <h3 className="mb-3 font-heading text-xl font-semibold text-ink">
-        Navn ({activeClass.students.length})
-      </h3>
+      <h2 className="font-heading text-2xl font-bold">{activeClass.students.length} navn</h2>
       {activeClass.students.length === 0 ? (
-        <p className="text-lg text-ink/60">Ingen navn ennå.</p>
+        <p className="text-lg text-ink-muted">Ingen navn ennå.</p>
       ) : (
-        <ul className="flex flex-wrap gap-2">
-          {activeClass.students.map((name) => (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-2">
+          {activeClass.students.map((name, i) => (
             <li
-              key={name}
-              className="flex items-center gap-1 rounded-full border border-ink/10 bg-surface py-1 pl-4 pr-1 font-body text-lg text-ink"
+              key={`${name}-${i}`}
+              className="flex items-center justify-between gap-2 rounded-field border border-base-300 bg-base-100 py-1 pr-1 pl-4 text-lg"
             >
-              {name}
+              <span className="min-w-0 break-words">{name}</span>
               <button
                 type="button"
-                onClick={() => handleRemoveStudent(name)}
+                onClick={() => handleRemoveStudent(i)}
                 aria-label={`Fjern ${name}`}
-                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                className="btn btn-square btn-ghost hover:text-error"
               >
-                <X size={18} aria-hidden="true" />
+                <X className="size-5" aria-hidden="true" />
               </button>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </ModulePage>
   );
 }
 

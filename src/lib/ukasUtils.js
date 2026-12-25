@@ -88,6 +88,13 @@ export function generateScheduleWeeks(
 
   let currentWeek = startWeek;
   let currentYear = startYear;
+  // Callers may pass "last week + 1", which can be past the end of the year.
+  if (currentWeek > getWeeksInYear(currentYear)) {
+    currentWeek = 1;
+    currentYear++;
+  }
+  // With every week blocked the search below would never end.
+  if (blockedSet.size >= 52) blockedSet.clear();
 
   for (let i = 0; i < count; i++) {
     // Find next valid week that is not blocked

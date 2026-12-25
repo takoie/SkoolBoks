@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useId } from "react";
 import { ChevronDown, Check } from "lucide-react";
 
-function Select({ value, onChange, options, ariaLabel, className = "", panelClassName = "" }) {
+function Select({ value, onChange, options, ariaLabel, className = "", panelClassName = "left-0" }) {
   const [open, setOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(-1);
   const rootRef = useRef(null);
@@ -111,7 +111,7 @@ function Select({ value, onChange, options, ariaLabel, className = "", panelClas
           role="listbox"
           aria-label={ariaLabel}
           tabIndex={-1}
-          className={`animate-fade-in absolute left-0 top-full z-50 mt-2 max-h-72 min-w-full overflow-auto rounded-xl2 border-2 border-border-subtle bg-surface p-1.5 shadow-clay ${panelClassName}`}
+          className={`animate-fade-in absolute top-full z-50 mt-2 max-h-72 min-w-full overflow-auto text-ink rounded-xl2 border-2 border-border-subtle bg-surface p-1.5 shadow-clay ${panelClassName}`}
         >
           {options.map((o, idx) => {
             const isSelected = o.value === value;

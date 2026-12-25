@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Undo2 } from "lucide-react";
+import { Flag, Undo2 } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { NORWEGIAN_ALPHABET } from "../../lib/stiansGame";
 
@@ -41,6 +41,8 @@ export default function StiansIdle() {
   const setStiansTimerSeconds = useAppStore((s) => s.setStiansTimerSeconds);
   const setStiansRoundMode = useAppStore((s) => s.setStiansRoundMode);
   const startStiansWriting = useAppStore((s) => s.startStiansWriting);
+  const endStiansGame = useAppStore((s) => s.endStiansGame);
+  const hasPlayed = useAppStore((s) => Object.keys(s.stiansGame.scores).length > 0);
   const undoStiansMark = useAppStore((s) => s.undoStiansMark);
 
   const [manualDraft, setManualDraft] = useState("");
@@ -60,141 +62,117 @@ export default function StiansIdle() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl text-center">
-      <div className="mb-8 flex flex-wrap items-center justify-center gap-6">
-        <div className="flex flex-col items-center gap-3">
-          <button
-            type="button"
-            onClick={handleDraw}
-            className="min-h-touch cursor-pointer rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-          >
-            Trekk bokstav
-          </button>
-          <label className="flex items-center gap-2 font-body text-lg text-ink">
-            Egen bokstav:
-            <input
-              type="password"
-              autoComplete="off"
-              maxLength={1}
-              value={manualDraft}
-              onChange={(e) => setManualDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleManualLetter()}
-              aria-label="Egen bokstav (skjult til du trykker Bruk)"
-              className="min-h-touch w-14 rounded-xl2 border-2 border-ink/10 bg-surface px-2 py-2 text-center font-body text-lg text-ink"
-            />
-            <button
-              type="button"
-              onClick={handleManualLetter}
-              disabled={!manualDraft.trim()}
-              className="min-h-touch cursor-pointer rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Bruk
-            </button>
-          </label>
-        </div>
-
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex min-h-[180px] w-56 items-center justify-center rounded-xl2 border-2 border-ink/10 bg-surface shadow-clay"
+    <div className="flex min-h-0 flex-[2] flex-col gap-4 overflow-y-auto rounded-box border border-base-300 bg-base-100 p-5 shadow-clay">
+      <div className="m-auto flex flex-col items-center gap-5 text-center">
+        <p className="font-heading text-[min(12cqw,20cqh)] leading-none font-extrabold text-primary">
+          {currentLetter ?? "?"}
+        </p>
+        <button type="button" onClick={handleDraw} className="btn text-2xl btn-xl btn-primary">
+          Trekk bokstav
+        </button>
+        <form
+          className="flex items-center gap-2 text-lg stage:hidden"
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleManualLetter();
+          }}
         >
-          <span
-            key={currentLetter ?? "none"}
-            className="inline-block animate-pop-in font-heading text-8xl font-bold text-primary"
-          >
-            {currentLetter ?? "?"}
-          </span>
-        </div>
-
-        <div className="flex flex-col items-center gap-3 rounded-xl2 border-2 border-ink/10 bg-surface p-4 shadow-clay">
-          <label className="flex items-center gap-2 font-body text-lg text-ink">
-            Poeng/runde:
-            <ClampedNumberInput
-              min={1}
-              value={pointsPerRound}
-              onCommit={setStiansPointsPerRound}
-              className="min-h-touch w-16 rounded-xl2 border-2 border-ink/10 bg-surface px-2 py-2 text-center font-body text-lg text-ink"
-            />
-          </label>
-          <div className="flex items-center gap-2 font-body text-lg text-ink">
-            Rundetype:
-            <div className="flex gap-1">
-              <button
-                type="button"
-                onClick={() => setStiansRoundMode("timed")}
-                aria-pressed={roundMode === "timed"}
-                className={`min-h-touch cursor-pointer rounded-xl2 border-2 px-3 py-2 font-heading text-sm font-semibold transition-colors ${
-                  roundMode === "timed"
-                    ? "border-primary bg-primary text-white"
-                    : "border-ink/10 text-ink hover:bg-primary/10"
-                }`}
-              >
-                Tidsbasert
-              </button>
-              <button
-                type="button"
-                onClick={() => setStiansRoundMode("shout")}
-                aria-pressed={roundMode === "shout"}
-                className={`min-h-touch cursor-pointer rounded-xl2 border-2 px-3 py-2 font-heading text-sm font-semibold transition-colors ${
-                  roundMode === "shout"
-                    ? "border-primary bg-primary text-white"
-                    : "border-ink/10 text-ink hover:bg-primary/10"
-                }`}
-              >
-                Kun rop
-              </button>
-            </div>
-          </div>
-          {roundMode === "timed" && (
-            <label className="flex items-center gap-2 font-body text-lg text-ink">
-              Sekunder:
-              <ClampedNumberInput
-                min={5}
-                max={600}
-                value={timerSeconds}
-                onCommit={setStiansTimerSeconds}
-                className="min-h-touch w-20 rounded-xl2 border-2 border-ink/10 bg-surface px-2 py-2 text-center font-body text-lg text-ink"
-              />
-            </label>
-          )}
-          <label className="flex cursor-pointer items-center gap-2 font-body text-lg text-ink">
-            <input
-              type="checkbox"
-              checked={bonusEnabled}
-              onChange={(e) => setStiansBonusEnabled(e.target.checked)}
-              className="h-6 w-6 cursor-pointer accent-primary"
-            />
-            Bonus for først ferdig
-          </label>
-          {bonusEnabled && (
-            <label className="flex items-center gap-2 font-body text-lg text-ink">
-              Bonuspoeng:
-              <ClampedNumberInput
-                min={1}
-                value={bonusPoints}
-                onCommit={setStiansBonusPoints}
-                className="min-h-touch w-16 rounded-xl2 border-2 border-ink/10 bg-surface px-2 py-2 text-center font-body text-lg text-ink"
-              />
-            </label>
-          )}
-        </div>
-      </div>
-
-      {canUndoMark && (
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <button
-            type="button"
-            onClick={undoStiansMark}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-colors hover:bg-ink/5"
-          >
-            <Undo2 size={18} aria-hidden="true" />
+          <label htmlFor="stians-letter">Egen bokstav</label>
+          <input
+            id="stians-letter"
+            type="password"
+            autoComplete="off"
+            maxLength={1}
+            value={manualDraft}
+            onChange={(e) => setManualDraft(e.target.value)}
+            title="Skjult til du trykker Bruk"
+            className="input w-14 text-center text-lg [&::-ms-reveal]:hidden"
+          />
+          <button type="submit" disabled={!manualDraft.trim()} className="btn">
+            Bruk
+          </button>
+        </form>
+        {canUndoMark && (
+          <button type="button" onClick={undoStiansMark} className="btn btn-ghost">
+            <Undo2 className="size-5" aria-hidden="true" />
             Angre siste vurdering
           </button>
+        )}
+        {hasPlayed && (
+          <button type="button" onClick={endStiansGame} className="btn">
+            <Flag className="size-5" aria-hidden="true" />
+            Avslutt og kår vinner
+          </button>
+        )}
+        <p className="text-lg text-ink-muted">
+          Brukte bokstaver: {usedLetters.join(", ") || "ingen ennå"}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-end justify-center gap-x-6 gap-y-4 border-t border-base-300 pt-4 stage:hidden">
+        <div className="flex flex-col gap-1">
+          <span className="font-semibold">Rundetype</span>
+          <div className="tabs-box tabs w-fit flex-nowrap">
+            {[
+              { id: "timed", label: "På tid" },
+              { id: "shout", label: "Kun rop" },
+            ].map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setStiansRoundMode(option.id)}
+                aria-pressed={roundMode === option.id}
+                className={`tab h-11 text-base font-semibold ${
+                  roundMode === option.id ? "tab-active" : "text-ink"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
-      )}
-      <p className="mt-3 text-base text-ink/60">
-        Brukte bokstaver: {usedLetters.join(", ") || "ingen ennå"}
-      </p>
+        {roundMode === "timed" && (
+          <label className="flex flex-col gap-1 font-semibold">
+            Sekunder
+            <ClampedNumberInput
+              min={5}
+              max={600}
+              value={timerSeconds}
+              onCommit={setStiansTimerSeconds}
+              className="input w-24 text-center text-lg"
+            />
+          </label>
+        )}
+        <label className="flex flex-col gap-1 font-semibold">
+          Poeng per svar
+          <ClampedNumberInput
+            min={1}
+            value={pointsPerRound}
+            onCommit={setStiansPointsPerRound}
+            className="input w-24 text-center text-lg"
+          />
+        </label>
+        <label className="flex h-11 cursor-pointer items-center gap-2 font-semibold">
+          <input
+            type="checkbox"
+            checked={bonusEnabled}
+            onChange={(e) => setStiansBonusEnabled(e.target.checked)}
+            className="toggle toggle-primary"
+          />
+          Bonus til først ferdig
+        </label>
+        {bonusEnabled && (
+          <label className="flex flex-col gap-1 font-semibold">
+            Bonuspoeng
+            <ClampedNumberInput
+              min={1}
+              value={bonusPoints}
+              onCommit={setStiansBonusPoints}
+              className="input w-24 text-center text-lg"
+            />
+          </label>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { VenetianMask, ScrollText, ArrowLeft } from "lucide-react";
-import { checkVictoryCondition, assignRoles, ROLE_DETAILS } from "../../lib/mafia";
+import { ScrollText } from "lucide-react";
+import { checkVictoryCondition, assignRoles, ROLES, ROLE_DETAILS } from "../../lib/mafia";
 import { useAppStore } from "../../store/useAppStore";
+import { usePresenting } from "../../lib/appWindow";
+import ModulePage from "../../components/ui/ModulePage";
+import Modal from "../../components/ui/Modal";
 import MafiaSetup from "./MafiaSetup";
 import MafiaNight from "./MafiaNight";
 import MafiaDay from "./MafiaDay";
@@ -15,7 +18,9 @@ function MafiaArena() {
 
   const { gameState, players, roundNumber, gameConfig, nightResult, gameLog, winner } = mafiaSession;
 
+  const presenting = usePresenting();
   const [isGamemasterOpen, setIsGamemasterOpen] = useState(false);
+  const [isConfirmingEnd, setIsConfirmingEnd] = useState(false);
 
   function handleStartGame({
     players: assignedPlayers,
@@ -33,6 +38,9 @@ function MafiaArena() {
         revealRoleOnDeath,
         roleDistribution,
         isNightOneRegistration,
+        // The flag above is cleared after night 1. This one remembers that the
+        // roles are on paper cards, so a new round registers them again.
+        usesPaperCards: isNightOneRegistration,
       },
       nightResult: null,
       winner: null,
@@ -57,7 +65,6 @@ function MafiaArena() {
 
   function handleCompleteNight({ mafiaTargetId, doctorTargetId, detectiveTargetId }) {
     const targetPlayer = players.find((p) => p.id === mafiaTargetId);
-    const doctorPlayer = players.find((p) => p.id === doctorTargetId);
     const isSaved = mafiaTargetId && mafiaTargetId === doctorTargetId;
 
     let killedPlayer = null;
@@ -71,7 +78,7 @@ function MafiaArena() {
     }
 
     const nightLogDesc = isSaved
-      ? `Mafiaen angrep ${targetPlayer?.name}, men Legen (${doctorPlayer?.name}) reddet offeret!`
+      ? `Mafiaen angrep ${targetPlayer?.name}, men legen reddet offeret.`
       : targetPlayer
       ? `Mafiaen angrep og eliminerte ${targetPlayer.name}.`
       : "Ingen ble angrepet i natt.";
@@ -134,13 +141,17 @@ function MafiaArena() {
   }
 
   function handleRestartSamePlayers() {
-    const newDeck = assignRoles(
-      players.map((p) => ({ id: p.id, name: p.name })),
-      gameConfig.roleDistribution
-    );
+    const { usesPaperCards = false } = gameConfig;
+    const newDeck = usesPaperCards
+      ? players.map((p) => ({ ...p, role: ROLES.CIVILIAN, alive: true }))
+      : assignRoles(
+          players.map((p) => ({ id: p.id, name: p.name })),
+          gameConfig.roleDistribution
+        );
 
     setMafiaSession({
       players: newDeck,
+      gameConfig: { ...gameConfig, isNightOneRegistration: usesPaperCards },
       roundNumber: 1,
       winner: null,
       nightResult: null,
@@ -155,106 +166,107 @@ function MafiaArena() {
   }
 
   function handleNewSetup() {
+    setIsConfirmingEnd(false);
     resetMafiaSession();
   }
 
+  if (gameState === "setup") {
+    return (
+      <MafiaSetup
+        onStartGame={handleStartGame}
+        savedConfig={{
+          players,
+          discussionMinutes: gameConfig.discussionMinutes,
+          revealRoleOnDeath: gameConfig.revealRoleOnDeath,
+          roleDistribution: gameConfig.roleDistribution,
+        }}
+      />
+    );
+  }
+
+  const title = { night: `Mafia: natt ${roundNumber}`, day: `Mafia: dag ${roundNumber}` };
+
   return (
-    <div className="flex h-full w-full flex-col gap-3">
-      {/* Header bar */}
-      <div className="flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <VenetianMask size={24} />
-          </div>
-          <div>
-            <h1 className="font-heading text-2xl font-bold text-ink">Mafia</h1>
-            <p className="font-body text-xs text-ink/70">
-              Gruppespillet om hemmelige roller, nattlige aksjoner og livlige diskusjoner.
-            </p>
-          </div>
-        </div>
+    <ModulePage
+      title={title[gameState] ?? "Mafia"}
+      width="full"
+      fill
+      hideHeader={presenting}
+      actions={
+        gameState !== "victory" && (
+          <>
+            <button type="button" onClick={() => setIsGamemasterOpen(true)} className="btn">
+              <ScrollText className="size-5" aria-hidden="true" />
+              Spilleder
+            </button>
+            <button type="button" onClick={() => setIsConfirmingEnd(true)} className="btn">
+              Avslutt spillet
+            </button>
+          </>
+        )
+      }
+    >
+      {gameState === "night" && (
+        <MafiaNight
+          players={players}
+          roundNumber={roundNumber}
+          isNightOneRegistration={gameConfig.isNightOneRegistration}
+          roleDistribution={gameConfig.roleDistribution}
+          onCompleteNight={handleCompleteNight}
+          onRegisterRoles={handleRegisterRoles}
+        />
+      )}
 
-        <div className="flex items-center gap-2">
-          {gameState !== "setup" && (
+      {gameState === "day" && (
+        <MafiaDay
+          players={players}
+          nightResult={nightResult}
+          discussionMinutes={gameConfig.discussionMinutes}
+          revealRoleOnDeath={gameConfig.revealRoleOnDeath}
+          onEliminatePlayer={handleEliminatePlayer}
+          onProceedNoElimination={handleProceedNoElimination}
+        />
+      )}
+
+      {gameState === "victory" && (
+        <MafiaVictory
+          winner={winner}
+          players={players}
+          roundNumber={roundNumber}
+          onRestartSamePlayers={handleRestartSamePlayers}
+          onNewSetup={handleNewSetup}
+        />
+      )}
+
+      {isGamemasterOpen && (
+        <MafiaGamemasterModal
+          onClose={() => setIsGamemasterOpen(false)}
+          players={players}
+          gameLog={gameLog}
+          roundNumber={roundNumber}
+        />
+      )}
+
+      {isConfirmingEnd && (
+        <Modal
+          title="Avslutte spillet?"
+          size="sm"
+          onClose={() => setIsConfirmingEnd(false)}
+          actions={
             <>
-              <button
-                type="button"
-                onClick={() => setIsGamemasterOpen(true)}
-                className="flex cursor-pointer items-center gap-1.5 rounded-xl2 border-2 border-primary/30 bg-primary/10 px-4 py-2 font-heading font-semibold text-primary hover:bg-primary/20"
-              >
-                <ScrollText size={18} /> Spilleder-oversikt
+              <button type="button" onClick={() => setIsConfirmingEnd(false)} className="btn">
+                Fortsett spillet
               </button>
-
-              <button
-                type="button"
-                onClick={handleNewSetup}
-                className="flex cursor-pointer items-center gap-1.5 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2 font-heading font-semibold text-ink hover:bg-ink/5"
-              >
-                <ArrowLeft size={18} /> Avslutt / Nytt oppsett
+              <button type="button" onClick={handleNewSetup} className="btn btn-error">
+                Avslutt
               </button>
             </>
-          )}
-        </div>
-      </div>
-
-      {/* Main View Router */}
-      <div className="flex-1 overflow-hidden">
-        {gameState === "setup" && (
-          <MafiaSetup
-            onStartGame={handleStartGame}
-            savedConfig={{
-              players,
-              discussionMinutes: gameConfig.discussionMinutes,
-              revealRoleOnDeath: gameConfig.revealRoleOnDeath,
-              roleDistribution: gameConfig.roleDistribution,
-            }}
-          />
-        )}
-
-        {gameState === "night" && (
-          <MafiaNight
-            players={players}
-            roundNumber={roundNumber}
-            isNightOneRegistration={gameConfig.isNightOneRegistration}
-            roleDistribution={gameConfig.roleDistribution}
-            onCompleteNight={handleCompleteNight}
-            onRegisterRoles={handleRegisterRoles}
-          />
-        )}
-
-        {gameState === "day" && (
-          <MafiaDay
-            players={players}
-            roundNumber={roundNumber}
-            nightResult={nightResult}
-            discussionMinutes={gameConfig.discussionMinutes}
-            revealRoleOnDeath={gameConfig.revealRoleOnDeath}
-            onEliminatePlayer={handleEliminatePlayer}
-            onProceedNoElimination={handleProceedNoElimination}
-          />
-        )}
-
-        {gameState === "victory" && (
-          <MafiaVictory
-            winner={winner}
-            players={players}
-            roundNumber={roundNumber}
-            gameLog={gameLog}
-            onRestartSamePlayers={handleRestartSamePlayers}
-            onNewSetup={handleNewSetup}
-          />
-        )}
-      </div>
-
-      {/* Gamemaster Cheat Sheet Modal */}
-      <MafiaGamemasterModal
-        isOpen={isGamemasterOpen}
-        onClose={() => setIsGamemasterOpen(false)}
-        players={players}
-        gameLog={gameLog}
-        roundNumber={roundNumber}
-      />
-    </div>
+          }
+        >
+          <p className="text-lg">Rollene og runden blir slettet, og dere må starte på nytt.</p>
+        </Modal>
+      )}
+    </ModulePage>
   );
 }
 

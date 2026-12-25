@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Info, Plus, RefreshCw, Save, Trash2, Upload, Users, X } from "lucide-react";
+import { Plus, Shuffle, Save, Trash2, Upload, Users, X } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import Select from "../../components/Select";
-import CollapsibleSection from "../../components/CollapsibleSection";
+import ModulePage from "../../components/ui/ModulePage";
 
 const WORD_LANGUAGES = [
   { value: "bokmal", label: "Bokmål" },
@@ -10,7 +10,10 @@ const WORD_LANGUAGES = [
   { value: "engelsk", label: "Engelsk" },
 ];
 
-function BombSettings() {
+const SELECT_CLASS =
+  "min-h-11 w-full rounded-field border border-base-300 bg-base-100 px-4 py-2 text-ink";
+
+function BombSettings({ onBack }) {
   const bomb = useAppStore((s) => s.bomb);
   const classes = useAppStore((s) => s.classes);
   const setBombSettings = useAppStore((s) => s.setBombSettings);
@@ -57,329 +60,321 @@ function BombSettings() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      <CollapsibleSection title="Tidsintervall">
-        <div className="flex items-center gap-4">
-          <label className="flex flex-col gap-1 font-body text-base text-ink">
-            Min. sekunder
-            <input
-              type="number"
-              min={5}
-              max={bomb.maxSeconds}
-              value={bomb.minSeconds}
-              onChange={(e) =>
-                setBombSettings({ minSeconds: Number(e.target.value) })
-              }
-              className="min-h-touch w-28 rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-2"
-            />
-          </label>
-          <label className="flex flex-col gap-1 font-body text-base text-ink">
-            Maks. sekunder
-            <input
-              type="number"
-              min={bomb.minSeconds}
-              max={600}
-              value={bomb.maxSeconds}
-              onChange={(e) =>
-                setBombSettings({ maxSeconds: Number(e.target.value) })
-              }
-              className="min-h-touch w-28 rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-2"
-            />
-          </label>
-        </div>
-      </CollapsibleSection>
+    <ModulePage title="Innstillinger for bomben" onBack={onBack} backLabel="Tilbake til spillet">
+      <div className="grid items-start gap-5 @min-[70rem]:grid-cols-[2fr_3fr]">
+        <div className="flex flex-col gap-5">
+          <Section title="Spill">
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="flex flex-col gap-1">
+                <span className="font-semibold">Hvem har bomben?</span>
+                <div className="tabs-box tabs w-fit flex-nowrap">
+                  {[
+                    { id: "names", label: "Vis navn" },
+                    { id: "anonymous", label: "Uten navn" },
+                  ].map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setBombSettings({ mode: option.id })}
+                      aria-pressed={bomb.mode === option.id}
+                      className={`tab h-11 text-base font-semibold ${
+                        bomb.mode === option.id ? "tab-active" : "text-ink"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <NumberField
+                label="Minst sekunder"
+                min={5}
+                max={bomb.maxSeconds}
+                value={bomb.minSeconds}
+                onChange={(minSeconds) => setBombSettings({ minSeconds })}
+              />
+              <NumberField
+                label="Mest sekunder"
+                min={bomb.minSeconds}
+                max={600}
+                value={bomb.maxSeconds}
+                onChange={(maxSeconds) => setBombSettings({ maxSeconds })}
+              />
+            </div>
+          </Section>
 
-      <CollapsibleSection title="Modus">
-        <div className="flex gap-4 font-body text-base text-ink">
-          <label className="flex cursor-pointer items-center gap-2">
-            <input
-              type="radio"
-              checked={bomb.mode === "names"}
-              onChange={() => setBombSettings({ mode: "names" })}
-              className="h-5 w-5 accent-primary"
-            />
-            Navneliste
-          </label>
-          <label className="flex cursor-pointer items-center gap-2">
-            <input
-              type="radio"
-              checked={bomb.mode === "anonymous"}
-              onChange={() => setBombSettings({ mode: "anonymous" })}
-              className="h-5 w-5 accent-primary"
-            />
-            Anonym
-          </label>
-        </div>
-      </CollapsibleSection>
-
-      {bomb.mode === "names" && (
-        <CollapsibleSection title="Deltakere">
-          <div className="mb-3 flex gap-2">
-            <Select
-              value={selectedClassId}
-              onChange={setSelectedClassId}
-              ariaLabel="Velg klasse å importere fra"
-              options={Object.entries(classes).map(([id, c]) => ({
-                value: id,
-                label: `${c.name} · ${c.students.length}`,
-              }))}
-              className="min-h-touch flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2"
-            />
-            <button
-              type="button"
-              onClick={() => importBombParticipantsFromClass(selectedClassId)}
-              disabled={!classes[selectedClassId]?.students.length}
-              className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Users size={18} aria-hidden="true" />
-              Importer fra klasse
-            </button>
-          </div>
-
-          <div className="mb-3 flex flex-col gap-2">
-            {bomb.participants.map((p) => (
-              <div key={p.id} className="flex items-center gap-2">
-                <span className="flex-1 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-body text-base text-ink">
-                  {p.name}
-                </span>
+          {bomb.mode === "names" && (
+            <Section title={`Deltakere (${bomb.participants.length})`}>
+              <div className="mb-3 flex flex-wrap gap-2">
+                <div className="min-w-48 flex-1">
+                  <Select
+                    value={selectedClassId}
+                    onChange={setSelectedClassId}
+                    ariaLabel="Velg klasse å hente fra"
+                    options={Object.entries(classes).map(([id, c]) => ({
+                      value: id,
+                      label: `${c.name}, ${c.students.length} navn`,
+                    }))}
+                    className={SELECT_CLASS}
+                  />
+                </div>
                 <button
                   type="button"
-                  onClick={() => removeBombParticipant(p.id)}
-                  aria-label={`Fjern ${p.name}`}
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => importBombParticipantsFromClass(selectedClassId)}
+                  disabled={!classes[selectedClassId]?.students.length}
+                  className="btn"
                 >
-                  <Trash2 size={20} aria-hidden="true" />
+                  <Users className="size-5" aria-hidden="true" />
+                  Hent fra klassen
                 </button>
               </div>
-            ))}
-          </div>
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addBombParticipant(nameDraft);
+                  setNameDraft("");
+                }}
+              >
+                <input
+                  type="text"
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  placeholder="Legg til navn"
+                  aria-label="Nytt navn"
+                  className="input min-w-0 flex-1"
+                />
+                <button type="submit" disabled={!nameDraft.trim()} className="btn">
+                  <Plus className="size-5" aria-hidden="true" />
+                  Legg til
+                </button>
+              </form>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {bomb.participants.map((p) => (
+                  <RemovableItem
+                    key={p.id}
+                    label={p.name}
+                    onRemove={() => removeBombParticipant(p.id)}
+                  />
+                ))}
+              </ul>
+            </Section>
+          )}
 
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addBombParticipant(nameDraft);
-              setNameDraft("");
-            }}
-          >
-            <input
-              type="text"
-              value={nameDraft}
-              onChange={(e) => setNameDraft(e.target.value)}
-              placeholder="Legg til navn"
-              className="min-h-touch flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2"
-            />
-            <button
-              type="submit"
-              className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-            >
-              <Plus size={18} aria-hidden="true" />
-              Legg til
-            </button>
-          </form>
-        </CollapsibleSection>
-      )}
-
-      <CollapsibleSection title="Lagrede ordlister">
-        <p className="mb-3 font-body text-sm text-ink/60">
-          Lagre gjeldende ordbank som en egen liste — nyttig for å bytte
-          mellom f.eks. en liste for barneskolen og en for VGS.
-        </p>
-
-        {bomb.savedWordLists.length > 0 && (
-          <div className="mb-3 flex gap-2">
-            <Select
-              value={selectedListId}
-              onChange={setSelectedListId}
-              ariaLabel="Velg lagret ordliste"
-              options={bomb.savedWordLists.map((l) => ({
-                value: l.id,
-                label: `${l.name} · ${l.words.length} ord`,
-              }))}
-              className="min-h-touch flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2"
-            />
-            <button
-              type="button"
-              onClick={() => loadBombWordList(selectedListId)}
-              disabled={!selectedListId}
-              className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Upload size={18} aria-hidden="true" />
-              Last inn
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                deleteBombWordList(selectedListId);
-                setSelectedListId("");
-              }}
-              disabled={!selectedListId}
-              aria-label="Slett valgt ordliste"
-              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Trash2 size={20} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-
-        <form className="flex gap-2" onSubmit={handleSaveWordList}>
-          <input
-            type="text"
-            value={listNameDraft}
-            onChange={(e) => setListNameDraft(e.target.value)}
-            placeholder="Navn på ny liste (f.eks. Barneskole)"
-            className="min-h-touch flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2"
-          />
-          <button
-            type="submit"
-            disabled={!listNameDraft.trim() || bomb.wordBank.length === 0}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Save size={18} aria-hidden="true" />
-            Lagre gjeldende ordbank
-          </button>
-        </form>
-      </CollapsibleSection>
-
-      <CollapsibleSection title="Ordbank">
-        <div className="mb-4 flex items-start gap-3 rounded-xl2 border-2 border-destructive/30 bg-destructive/5 p-3">
-          <Info size={20} className="mt-0.5 shrink-0 text-destructive" aria-hidden="true" />
-          <div className="flex flex-col gap-2">
-            <p className="font-body text-sm text-ink/80">
-              Tilfeldig import henter ord fra store, ufiltrerte ordlister. Vi
-              filtrerer som standard bort en liste med kjente uønskede ord,
-              men listen er ikke uttømmende — <strong>sjekk ordbanken før
-              bruk</strong>.
+          <Section title="Lagrede ordlister">
+            <p className="mb-3 text-ink-muted">
+              Lagre ordbanken som en egen liste, så kan du bytte mellom for eksempel barneskole og
+              videregående.
             </p>
-            <label className="flex cursor-pointer items-center gap-2 font-body text-sm text-ink">
+            {bomb.savedWordLists.length > 0 && (
+              <div className="mb-3 flex flex-wrap gap-2">
+                <div className="min-w-48 flex-1">
+                  <Select
+                    value={selectedListId}
+                    onChange={setSelectedListId}
+                    ariaLabel="Velg lagret ordliste"
+                    options={bomb.savedWordLists.map((l) => ({
+                      value: l.id,
+                      label: `${l.name}, ${l.words.length} ord`,
+                    }))}
+                    className={SELECT_CLASS}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => loadBombWordList(selectedListId)}
+                  disabled={!selectedListId}
+                  className="btn"
+                >
+                  <Upload className="size-5" aria-hidden="true" />
+                  Bruk listen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    deleteBombWordList(selectedListId);
+                    setSelectedListId("");
+                  }}
+                  disabled={!selectedListId}
+                  aria-label="Slett valgt ordliste"
+                  title="Slett valgt ordliste"
+                  className="btn btn-square btn-ghost btn-error"
+                >
+                  <Trash2 className="size-5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            <form className="flex flex-wrap gap-2" onSubmit={handleSaveWordList}>
               <input
-                type="checkbox"
-                checked={bomb.allowMatureWords}
-                onChange={(e) =>
-                  setBombSettings({ allowMatureWords: e.target.checked })
-                }
-                className="h-5 w-5 accent-destructive"
+                type="text"
+                value={listNameDraft}
+                onChange={(e) => setListNameDraft(e.target.value)}
+                placeholder="Navn på ny liste"
+                aria-label="Navn på ny liste"
+                className="input min-w-48 flex-1"
               />
-              Tillat uønskede ord ved import (f.eks. for VGS)
-            </label>
-          </div>
+              <button
+                type="submit"
+                disabled={!listNameDraft.trim() || bomb.wordBank.length === 0}
+                className="btn"
+              >
+                <Save className="size-5" aria-hidden="true" />
+                Lagre ordbanken
+              </button>
+            </form>
+          </Section>
         </div>
 
-        <div className="mb-3 flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 font-body text-base text-ink">
-            Språk
-            <Select
-              value={bomb.wordImportLanguage}
-              onChange={(value) => setBombSettings({ wordImportLanguage: value })}
-              ariaLabel="Velg språk for ordimport"
-              options={WORD_LANGUAGES}
-              className="min-h-touch w-40 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2"
-            />
-          </label>
-          <label className="flex flex-col gap-1 font-body text-base text-ink">
-            Min. lengde
-            <input
-              type="number"
+        <Section title={`Ordbank (${bomb.wordBank.length} ord)`}>
+          <div className="mb-4 flex flex-wrap items-end gap-3">
+            <div className="flex w-40 flex-col gap-1">
+              <span className="font-semibold">Språk</span>
+              <Select
+                value={bomb.wordImportLanguage}
+                onChange={(value) => setBombSettings({ wordImportLanguage: value })}
+                ariaLabel="Velg språk for tilfeldige ord"
+                options={WORD_LANGUAGES}
+                className={SELECT_CLASS}
+              />
+            </div>
+            <NumberField
+              label="Minst bokstaver"
               min={2}
               max={bomb.wordMaxLength}
               value={bomb.wordMinLength}
-              onChange={(e) =>
-                setBombSettings({ wordMinLength: Number(e.target.value) })
-              }
-              className="min-h-touch w-24 rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-2"
+              onChange={(wordMinLength) => setBombSettings({ wordMinLength })}
             />
-          </label>
-          <label className="flex flex-col gap-1 font-body text-base text-ink">
-            Maks. lengde
-            <input
-              type="number"
+            <NumberField
+              label="Mest bokstaver"
               min={bomb.wordMinLength}
               max={20}
               value={bomb.wordMaxLength}
-              onChange={(e) =>
-                setBombSettings({ wordMaxLength: Number(e.target.value) })
-              }
-              className="min-h-touch w-24 rounded-xl2 border-2 border-ink/10 bg-surface px-3 py-2"
+              onChange={(wordMaxLength) => setBombSettings({ wordMaxLength })}
             />
-          </label>
-          <button
-            type="button"
-            onClick={handleImportRandomWordPack}
-            disabled={importing}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 bg-primary px-4 py-2 font-heading font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <RefreshCw size={18} aria-hidden="true" />
-            {importing ? "Importerer…" : "Importer tilfeldig ordpakke"}
-          </button>
-          <button
-            type="button"
-            onClick={clearBombWordBank}
-            disabled={bomb.wordBank.length === 0}
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <X size={18} aria-hidden="true" />
-            Fjern alle ord
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleImportRandomWordPack}
+              disabled={importing}
+              className="btn btn-primary"
+            >
+              <Shuffle className="size-5" aria-hidden="true" />
+              {importing ? "Henter ord…" : "Hent tilfeldige ord"}
+            </button>
+          </div>
 
-        <div className="mb-3">
-          <input
-            type="text"
-            value={wordFilter}
-            onChange={(e) => setWordFilter(e.target.value)}
-            placeholder="Søk i ord"
-            className="min-h-touch w-full rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2"
-          />
-        </div>
+          <div className="mb-4 rounded-field border-2 border-warning p-4">
+            <p>
+              Tilfeldige ord kommer fra store ordlister. Kjente upassende ord blir filtrert bort, men
+              ikke nødvendigvis alle. <strong>Se over ordbanken før bruk.</strong>
+            </p>
+            <label className="mt-2 flex min-h-11 w-fit cursor-pointer items-center gap-3">
+              <input
+                type="checkbox"
+                checked={bomb.allowMatureWords}
+                onChange={(e) => setBombSettings({ allowMatureWords: e.target.checked })}
+                className="checkbox rounded-md checkbox-error"
+              />
+              Tillat upassende ord
+            </label>
+          </div>
 
-        <div className="mb-3 flex max-h-64 flex-col gap-2 overflow-y-auto">
-          {filteredWords.map((word) => (
-            <div key={word} className="flex items-center gap-2">
-              <span className="flex-1 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-body text-base text-ink">
-                {word}
-              </span>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <form
+              className="flex min-w-64 flex-1 gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addBombWord(wordDraft);
+                setWordDraft("");
+              }}
+            >
+              <input
+                type="text"
+                value={wordDraft}
+                onChange={(e) => setWordDraft(e.target.value)}
+                placeholder="Legg til eget ord"
+                aria-label="Eget ord"
+                className="input min-w-0 flex-1"
+              />
+              <button type="submit" disabled={!wordDraft.trim()} className="btn">
+                <Plus className="size-5" aria-hidden="true" />
+                Legg til
+              </button>
+            </form>
+            <input
+              type="search"
+              value={wordFilter}
+              onChange={(e) => setWordFilter(e.target.value)}
+              placeholder="Søk i ordbanken"
+              aria-label="Søk i ordbanken"
+              className="input min-w-48 flex-1"
+            />
+          </div>
+
+          {bomb.wordBank.length === 0 ? (
+            <p className="text-ink-muted">
+              Ordbanken er tom. Hent tilfeldige ord eller legg til egne.
+            </p>
+          ) : (
+            <>
+              <ul className="flex max-h-[60cqh] flex-wrap gap-2 overflow-y-auto">
+                {filteredWords.map((word) => (
+                  <RemovableItem key={word} label={word} onRemove={() => removeBombWord(word)} />
+                ))}
+              </ul>
               <button
                 type="button"
-                onClick={() => removeBombWord(word)}
-                aria-label={`Fjern ${word}`}
-                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/50 transition-colors hover:bg-destructive/10 hover:text-destructive"
+                onClick={clearBombWordBank}
+                className="btn mt-4 btn-soft btn-error"
               >
-                <Trash2 size={20} aria-hidden="true" />
+                <Trash2 className="size-5" aria-hidden="true" />
+                Fjern alle ord
               </button>
-            </div>
-          ))}
-          {bomb.wordBank.length === 0 && (
-            <p className="font-body text-base text-ink/60">
-              Ordbanken er tom — importer en tilfeldig ordpakke for å komme i gang.
-            </p>
+            </>
           )}
-        </div>
+        </Section>
+      </div>
+    </ModulePage>
+  );
+}
 
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            addBombWord(wordDraft);
-            setWordDraft("");
-          }}
-        >
-          <input
-            type="text"
-            value={wordDraft}
-            onChange={(e) => setWordDraft(e.target.value)}
-            placeholder="Legg til eget ord"
-            className="min-h-touch flex-1 rounded-xl2 border-2 border-ink/10 bg-surface px-4 py-2"
-          />
-          <button
-            type="submit"
-            className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl2 border-2 border-ink/10 px-4 py-2 font-heading font-semibold text-ink transition-colors hover:bg-ink/5"
-          >
-            <Plus size={18} aria-hidden="true" />
-            Legg til
-          </button>
-        </form>
-      </CollapsibleSection>
-    </div>
+function Section({ title, children }) {
+  return (
+    <section className="rounded-box border border-base-300 bg-base-100 p-5 shadow-clay">
+      <h2 className="mb-3 text-2xl font-bold text-ink">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function NumberField({ label, value, onChange, ...inputProps }) {
+  return (
+    <label className="flex flex-col gap-1 font-semibold">
+      {label}
+      <input
+        type="number"
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="input w-28 text-center"
+        {...inputProps}
+      />
+    </label>
+  );
+}
+
+function RemovableItem({ label, onRemove }) {
+  return (
+    <li className="flex items-center rounded-field border border-base-300 bg-base-200 pl-4">
+      {label}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Fjern ${label}`}
+        title="Fjern"
+        className="btn btn-square btn-ghost"
+      >
+        <X className="size-5" aria-hidden="true" />
+      </button>
+    </li>
   );
 }
 

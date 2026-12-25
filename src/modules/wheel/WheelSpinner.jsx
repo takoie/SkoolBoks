@@ -1,66 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { ArrowLeft, PanelRightClose, PanelRightOpen, RotateCcw, Undo2, Share2 } from "lucide-react";
+import { PanelRightClose, PanelRightOpen, RotateCcw, Share2, Trophy, Undo2 } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
 import { playSound } from "../../lib/sound";
 import { fireConfetti } from "../../lib/confetti";
-import { pickWinnerIndex, computeSpinRotation, randomLandingOffset, sectorColor } from "../../lib/wheelSpin";
+import { usePresenting } from "../../lib/appWindow";
+import { pickWinnerIndex, computeSpinRotation, randomLandingOffset } from "../../lib/wheelSpin";
+import Modal from "../../components/ui/Modal";
+import ModulePage from "../../components/ui/ModulePage";
+import FitText from "../../components/ui/FitText";
 import SectorEditor from "./SectorEditor";
+import WheelFace from "./WheelFace";
 import { WheelExportModal } from "./WheelShareModals";
 
-const WHEEL_SIZE = 360;
-const RADIUS = WHEEL_SIZE / 2;
 const EMPTY_REMOVED_IDS = [];
-
-function polarPoint(angleDeg, radius) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return [RADIUS + radius * Math.cos(rad), RADIUS + radius * Math.sin(rad)];
-}
-
-function sectorPath(index, total) {
-  const sliceDeg = 360 / total;
-  const start = index * sliceDeg;
-  const end = start + sliceDeg;
-  const [x1, y1] = polarPoint(start, RADIUS);
-  const [x2, y2] = polarPoint(end, RADIUS);
-  const largeArc = sliceDeg > 180 ? 1 : 0;
-  return `M ${RADIUS} ${RADIUS} L ${x1} ${y1} A ${RADIUS} ${RADIUS} 0 ${largeArc} 1 ${x2} ${y2} Z`;
-}
-
-// Labels run from near the hub out toward the rim so long text fills the
-// sector radially instead of sitting small and centered.
-const LABEL_START_RADIUS = RADIUS * 0.2;
-const LABEL_END_RADIUS = RADIUS * 0.92;
-const LABEL_MAX_CHARS = 26;
-const LABEL_MAX_FONT_SIZE = 20;
-const LABEL_MIN_FONT_SIZE = 9;
-const AVG_CHAR_WIDTH_EM = 0.58; // approximation for our bold heading font
-
-function truncateLabel(label) {
-  return label.length > LABEL_MAX_CHARS
-    ? `${label.slice(0, LABEL_MAX_CHARS - 1)}…`
-    : label;
-}
-
-function sectorLabelFontSize(label) {
-  const availableLength = LABEL_END_RADIUS - LABEL_START_RADIUS;
-  const widthAtMaxFont = label.length * AVG_CHAR_WIDTH_EM * LABEL_MAX_FONT_SIZE;
-  if (widthAtMaxFont <= availableLength) return LABEL_MAX_FONT_SIZE;
-  const scaled = availableLength / (label.length * AVG_CHAR_WIDTH_EM);
-  return Math.max(LABEL_MIN_FONT_SIZE, Math.min(LABEL_MAX_FONT_SIZE, scaled));
-}
-
-function sectorLabelTransform(index, total) {
-  const sliceDeg = 360 / total;
-  const centerAngle = index * sliceDeg + sliceDeg / 2; // 0 = top, clockwise
-  return `rotate(${centerAngle - 90} ${RADIUS} ${RADIUS})`;
-}
 
 // A steep early deceleration with a long, slow-crawling tail — the last
 // stretch before landing drags out noticeably, which is what makes the
 // finish feel suspenseful instead of just linearly slowing down.
 function easeOutQuint(t) {
   return 1 - Math.pow(1 - t, 4.3);
+}
+
+/** The angle the wheel is drawn at right now, idle animation included. */
+function currentAngle(element) {
+  const { transform } = getComputedStyle(element);
+  if (!transform || transform === "none") return 0;
+  const { a, b } = new DOMMatrixReadOnly(transform);
+  return (Math.atan2(b, a) * 180) / Math.PI;
 }
 
 function WheelSpinner({ wheelId, onBack }) {
@@ -75,15 +41,17 @@ function WheelSpinner({ wheelId, onBack }) {
   const undoLastSectorRemoval = useAppStore((s) => s.undoLastSectorRemoval);
   const resetRemovedSectors = useAppStore((s) => s.resetRemovedSectors);
   const soundEnabled = useAppStore((s) => s.settings.soundEnabled);
+  const presenting = usePresenting();
 
-  const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [winner, setWinner] = useState(null);
+  // The sectors as they were when the wheel stopped. Keeps the winner under the
+  // pointer behind the dialog even when it has just been removed.
+  const [landedSectors, setLandedSectors] = useState(null);
   const rafRef = useRef(null);
-  const idleStartRef = useRef(Date.now());
+  const faceRef = useRef(null);
   const [hasSpunOnce, setHasSpunOnce] = useState(false);
   const [showEditor, setShowEditor] = useState(true);
-  const [showWinnerModal, setShowWinnerModal] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [respinTrigger, setRespinTrigger] = useState(0);
   const [nameDraft, setNameDraft] = useState(wheel.name);
@@ -92,13 +60,16 @@ function WheelSpinner({ wheelId, onBack }) {
     setNameDraft(wheel.name);
   }, [wheel.id, wheel.name]);
 
-  const activeSectors = useMemo(
-    () =>
-      wheel.sectors.filter(
-        (s) => !removedIds.includes(s.id) && s.label.trim() !== ""
-      ),
-    [wheel.sectors, removedIds]
+  const labelledSectors = useMemo(
+    () => wheel.sectors.filter((s) => s.label.trim() !== ""),
+    [wheel.sectors]
   );
+  const activeSectors = useMemo(
+    () => labelledSectors.filter((s) => !removedIds.includes(s.id)),
+    [labelledSectors, removedIds]
+  );
+  const removedCount = labelledSectors.length - activeSectors.length;
+  const canSpin = activeSectors.length >= 2;
 
   useEffect(() => {
     return () => {
@@ -114,16 +85,21 @@ function WheelSpinner({ wheelId, onBack }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [respinTrigger]);
 
+  // Written straight to the element: rendering every label on each frame is
+  // heavy with a whole class on the wheel.
+  function setRotation(deg) {
+    faceRef.current.style.transform = `rotate(${deg}deg)`;
+  }
+
   function spin() {
-    if (spinning || activeSectors.length < 2) return;
+    if (spinning || !canSpin) return;
     setSpinning(true);
     setWinner(null);
+    setLandedSectors(null);
     setHasSpunOnce(true);
 
     const sliceDeg = 360 / activeSectors.length;
-    const startRotation = hasSpunOnce
-      ? rotation
-      : ((Date.now() - idleStartRef.current) / 24000) * 360;
+    const startRotation = currentAngle(faceRef.current);
     const winnerIndex = pickWinnerIndex(activeSectors.length);
     const landingOffset = randomLandingOffset(activeSectors.length);
     const targetRotation = computeSpinRotation(
@@ -135,6 +111,7 @@ function WheelSpinner({ wheelId, onBack }) {
     );
     const deltaDeg = targetRotation - startRotation;
     const duration = 7500;
+    setRotation(startRotation);
 
     const prefersReduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
@@ -144,9 +121,9 @@ function WheelSpinner({ wheelId, onBack }) {
       const picked = activeSectors[winnerIndex];
       setRotation(targetRotation);
       setWinner(picked);
+      setLandedSectors(activeSectors);
       setSpinning(false);
       if (wheel.removeAfterSpin) markSectorRemoved(wheelId, picked.id);
-      setShowWinnerModal(true);
       playSound("tada", soundEnabled);
       fireConfetti();
     }
@@ -194,195 +171,163 @@ function WheelSpinner({ wheelId, onBack }) {
   }
 
   function handleRespin(shouldRemoveWinner) {
-    setShowWinnerModal(false);
+    setLandedSectors(null);
     if (shouldRemoveWinner && winner && !removedIds.includes(winner.id)) {
       markSectorRemoved(wheelId, winner.id);
     }
     setRespinTrigger((n) => n + 1);
   }
 
-  return (
-    <div
-      className={`flex w-full flex-col gap-8 lg:flex-row lg:items-start ${
-        showEditor ? "" : "mx-auto max-w-[1600px]"
-      }`}
+  function commitName() {
+    if (nameDraft.trim()) renameWheel(wheelId, nameDraft);
+    else setNameDraft(wheel.name);
+  }
+
+  const winnerStillOnWheel = winner && !removedIds.includes(winner.id);
+  const status = !canSpin
+    ? removedCount > 0
+      ? "For få sektorer igjen. Nullstill for å spinne på nytt."
+      : "Legg til minst to sektorer med tekst for å spinne."
+    : spinning
+      ? "Snurrer…"
+      : winner
+        ? winner.label
+        : "Klar for å spinne?";
+
+  const resetButton = (
+    <button
+      type="button"
+      onClick={handleReset}
+      disabled={spinning || removedIds.length === 0}
+      className="btn btn-lg"
     >
-      <div className="flex flex-1 flex-col items-center text-center">
-        <div className="mb-4 flex w-full items-center gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Tilbake til hjul-listen"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-          >
-            <ArrowLeft size={22} aria-hidden="true" />
-          </button>
-          <input
-            type="text"
-            value={nameDraft}
-            onChange={(e) => setNameDraft(e.target.value)}
-            onBlur={() => renameWheel(wheelId, nameDraft)}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            aria-label="Navn på hjulet"
-            className="min-w-0 flex-1 rounded-xl2 border-2 border-transparent bg-transparent px-2 py-1 font-heading text-3xl font-semibold text-ink transition-colors hover:border-ink/10 focus:border-ink/20 focus:bg-surface focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => setShowExportModal(true)}
-            aria-label="Eksporter hjul"
-            title="Eksporter hjul"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
-          >
-            <Share2 size={22} aria-hidden="true" />
+      <RotateCcw className="size-5" aria-hidden="true" />
+      Nullstill
+    </button>
+  );
+
+  return (
+    <ModulePage
+      width="full"
+      fill
+      hideHeader={presenting}
+      onBack={onBack}
+      backLabel="Tilbake til hjulene"
+      title={
+        <input
+          type="text"
+          value={nameDraft}
+          onChange={(e) => setNameDraft(e.target.value)}
+          onBlur={commitName}
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          aria-label="Navn på hjulet"
+          className="w-full rounded-field border border-transparent bg-transparent px-2 py-1 transition-colors hover:border-base-300 focus:border-primary focus:bg-base-100 focus:outline-none"
+        />
+      }
+      actions={
+        <>
+          <button type="button" onClick={() => setShowExportModal(true)} className="btn">
+            <Share2 className="size-5" aria-hidden="true" />
+            Eksporter
           </button>
           <button
             type="button"
             onClick={() => setShowEditor((v) => !v)}
-            aria-label={showEditor ? "Skjul sektor-listen" : "Vis sektor-listen"}
-            className="ml-[2px] flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink/70 transition-colors hover:bg-ink/10"
+            aria-expanded={showEditor}
+            className="btn"
           >
             {showEditor ? (
-              <PanelRightClose size={22} aria-hidden="true" />
+              <PanelRightClose className="size-5" aria-hidden="true" />
             ) : (
-              <PanelRightOpen size={22} aria-hidden="true" />
+              <PanelRightOpen className="size-5" aria-hidden="true" />
             )}
+            {showEditor ? "Skjul panel" : "Vis panel"}
           </button>
-        </div>
-
-        <div className="flex w-full flex-col items-center gap-8 lg:flex-row lg:items-center lg:justify-center">
-          {showEditor && (
-            <div className="order-2 flex flex-col items-center gap-6 text-center lg:order-1 lg:items-start lg:text-left">
-              <div className="flex min-h-[64px] items-center justify-center lg:justify-start">
-                <span className="font-heading text-2xl font-bold text-primary">
-                  {activeSectors.length < 2
-                    ? "Legg til minst to sektorer med tekst for å spinne"
-                    : winner
-                      ? winner.label
-                      : spinning
-                        ? "Snurrer…"
-                        : "Klar for å spinne?"}
-                </span>
-              </div>
-
-              <div className="flex flex-col items-center gap-4 lg:items-start">
-                <button
-                  type="button"
-                  onClick={spin}
-                  disabled={spinning || activeSectors.length < 2}
-                  className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 bg-primary px-8 py-3 font-heading text-xl font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
-                >
-                  {spinning ? "Spinner…" : "Spinn hjulet"}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleUndo}
-                  disabled={spinning || removedIds.length === 0}
-                  className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-all duration-150 hover:bg-ink/5 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
-                >
-                  <Undo2 size={22} aria-hidden="true" />
-                  Angre
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="flex min-h-touch cursor-pointer items-center gap-3 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-all duration-150 hover:bg-ink/5 active:scale-[0.97]"
-                >
-                  <RotateCcw size={22} aria-hidden="true" />
-                  Nullstill
-                </button>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-3 font-body text-lg text-ink">
-                <input
-                  type="checkbox"
-                  checked={wheel.removeAfterSpin}
-                  onChange={(e) => setWheelRemoveAfterSpin(wheelId, e.target.checked)}
-                  className="h-6 w-6 cursor-pointer accent-primary"
-                />
-                Fjern vinner etter spinn
-              </label>
-            </div>
-          )}
-
-          <div
-            className="relative order-1 shrink-0 lg:order-2"
-            style={{
-              width: showEditor
-                ? "clamp(340px, min(54vw, 68vh), 560px)"
-                : "clamp(360px, min(72vw, 76vh), 720px)",
-              aspectRatio: "1 / 1",
-            }}
-          >
-            <div
-              className="absolute left-1/2 top-0 z-10 -translate-x-1/2 -translate-y-1/2"
-              style={{
-                width: 0,
-                height: 0,
-                borderLeft: "14px solid transparent",
-                borderRight: "14px solid transparent",
-                borderTop: "22px solid var(--color-ink)",
-              }}
-              aria-hidden="true"
-            />
-            <div
-              className="absolute inset-0 rounded-full shadow-wheel"
-              aria-hidden="true"
-            />
+        </>
+      }
+      className="gap-5 @min-[56rem]:flex-row"
+    >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-4">
+        <div className="flex min-h-0 w-full flex-1 items-center justify-center [container-type:size]">
+          <div className="relative mt-[2cqh] size-[min(97cqw,95cqh)] shrink-0">
             <svg
-              width="100%"
-              height="100%"
-              viewBox={`0 0 ${WHEEL_SIZE} ${WHEEL_SIZE}`}
-              className={!hasSpunOnce && !spinning ? "animate-idle-spin" : ""}
-              style={{
-                transform: `rotate(${rotation}deg)`,
-              }}
+              viewBox="0 0 40 44"
+              className="absolute top-0 left-1/2 z-10 w-[6%] -translate-x-1/2 -translate-y-[35%] fill-ink stroke-base-100"
+              strokeWidth="3"
+              strokeLinejoin="round"
+              aria-hidden="true"
             >
-              {activeSectors.map((sector, i) => (
-                <path key={sector.id} d={sectorPath(i, activeSectors.length)} fill={sectorColor(i)} stroke="var(--color-surface)" strokeWidth={2} />
-              ))}
-              {activeSectors.map((sector, i) => {
-                const label = truncateLabel(sector.label);
-                return (
-                  <text
-                    key={`${sector.id}-label`}
-                    transform={sectorLabelTransform(i, activeSectors.length)}
-                    x={RADIUS + LABEL_END_RADIUS}
-                    y={RADIUS}
-                    dy="0.35em"
-                    textAnchor="end"
-                    fontSize={sectorLabelFontSize(label)}
-                    fill="var(--color-accent-ink)"
-                    className="pointer-events-none select-none font-heading font-semibold"
-                  >
-                    {label}
-                  </text>
-                );
-              })}
+              <path d="M3 3 H37 L20 41 Z" />
             </svg>
-            {!showEditor && (
-              <button
-                type="button"
-                onClick={spin}
-                disabled={spinning || activeSectors.length < 2}
-                aria-label="Spinn hjulet"
-                className="absolute left-1/2 top-1/2 z-20 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-primary font-heading text-lg font-bold text-white shadow-hub transition-all duration-150 hover:bg-primary-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
-                style={{ width: "20%", height: "20%" }}
-              >
-                {spinning ? "Spinner…" : "Spinn"}
-              </button>
-            )}
+            <div className="absolute inset-0 rounded-full shadow-wheel" aria-hidden="true" />
+            {/* Clipped to a circle: the turning corners of the square SVG would
+                otherwise make the page scroll. */}
+            <div className="absolute inset-0 overflow-hidden rounded-full">
+              <WheelFace
+                ref={faceRef}
+                sectors={landedSectors ?? activeSectors}
+                className={`size-full will-change-transform ${
+                  hasSpunOnce ? "" : "animate-idle-spin"
+                }`}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={spin}
+              disabled={spinning || !canSpin}
+              aria-label="Spinn hjulet"
+              className="absolute top-1/2 left-1/2 z-20 flex size-[21%] -translate-1/2 cursor-pointer items-center justify-center rounded-full border-[0.4cqh] border-white bg-primary font-heading text-[min(4.4cqw,4.4cqh)] font-bold text-primary-content shadow-hub transition-[background-color,scale] duration-150 hover:bg-primary-hover active:scale-95 disabled:cursor-default disabled:bg-neutral disabled:text-neutral-content disabled:active:scale-100"
+            >
+              {spinning ? "…" : "Spinn"}
+            </button>
           </div>
         </div>
+        {presenting && !canSpin && (
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <p className="font-heading text-2xl font-bold">{status}</p>
+            {removedCount > 0 && resetButton}
+          </div>
+        )}
       </div>
 
-      {showEditor && (
-        <aside className="w-full shrink-0 rounded-xl2 border-2 border-ink/10 bg-surface p-5 text-left shadow-clay lg:ml-auto lg:w-72">
-          <h3 className="mb-4 font-heading text-xl font-semibold text-ink">Sektorer</h3>
-          {spinning && (
-            <p className="mb-3 text-sm text-ink/60">
-              Sektorene kan ikke endres mens hjulet spinner.
-            </p>
-          )}
+      {showEditor && !presenting && (
+        <aside className="flex max-h-[45%] min-h-0 w-full shrink-0 flex-col gap-4 rounded-box border border-base-300 bg-base-100 p-5 shadow-clay @min-[56rem]:max-h-none @min-[56rem]:w-88 @min-[120rem]:w-[44rem]">
+          <p
+            aria-live="polite"
+            className="line-clamp-3 shrink-0 font-heading text-2xl font-bold break-words text-primary"
+          >
+            {status}
+          </p>
+          <div className="grid shrink-0 grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={spinning || removedIds.length === 0}
+              className="btn btn-lg"
+            >
+              <Undo2 className="size-5" aria-hidden="true" />
+              Angre
+            </button>
+            {resetButton}
+          </div>
+          <label className="flex min-h-11 shrink-0 cursor-pointer items-center gap-3 text-lg">
+            <input
+              type="checkbox"
+              checked={wheel.removeAfterSpin}
+              onChange={(e) => setWheelRemoveAfterSpin(wheelId, e.target.checked)}
+              disabled={spinning}
+              className="toggle toggle-primary"
+            />
+            Fjern vinner etter spinn
+          </label>
+          <div className="flex shrink-0 items-baseline justify-between gap-3 border-t border-base-300 pt-4">
+            <h2 className="font-heading text-xl font-bold">Sektorer</h2>
+            <span className="text-ink-muted">
+              {removedCount > 0
+                ? `${activeSectors.length} av ${labelledSectors.length} igjen`
+                : labelledSectors.length}
+            </span>
+          </div>
           <SectorEditor
             sectors={wheel.sectors}
             onChange={(sectors) => setWheelSectors(wheelId, sectors)}
@@ -391,40 +336,40 @@ function WheelSpinner({ wheelId, onBack }) {
         </aside>
       )}
 
-      {showWinnerModal &&
-        winner &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 animate-fade-in"
-            onClick={() => setShowWinnerModal(false)}
-          >
-            <div
-              className="w-full max-w-md rounded-xl2 bg-surface p-8 text-center shadow-clay animate-modal-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <p className="mb-8 break-words font-heading text-4xl font-bold text-primary">
-                {winner.label}
-              </p>
-              <div className="flex flex-col gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleRespin(false)}
-                  className="flex min-h-touch cursor-pointer items-center justify-center gap-3 rounded-xl2 bg-primary px-6 py-3 font-heading text-lg font-semibold text-white transition-all duration-150 hover:bg-primary-hover active:scale-[0.97]"
-                >
-                  Spinn på nytt
-                </button>
+      {landedSectors && winner && (
+        <Modal
+          title="Hjulet stoppet på"
+          icon={Trophy}
+          size="xl"
+          onClose={() => setLandedSectors(null)}
+          actions={
+            <>
+              {winnerStillOnWheel && (
                 <button
                   type="button"
                   onClick={() => handleRespin(true)}
-                  className="flex min-h-touch cursor-pointer items-center justify-center gap-3 rounded-xl2 border-2 border-ink/10 px-6 py-3 font-heading text-lg font-semibold text-ink transition-all duration-150 hover:bg-ink/5 active:scale-[0.97]"
+                  disabled={activeSectors.length < 3}
+                  className="btn btn-xl"
                 >
                   Fjern og spinn på nytt
                 </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              )}
+              <button
+                type="button"
+                onClick={() => handleRespin(false)}
+                disabled={!canSpin}
+                className="btn btn-xl btn-primary"
+              >
+                Spinn på nytt
+              </button>
+            </>
+          }
+        >
+          <div className="h-[45vh] rounded-box bg-primary p-6 text-primary-content">
+            <FitText maxRatio={0.7}>{winner.label}</FitText>
+          </div>
+        </Modal>
+      )}
 
       {showExportModal && (
         <WheelExportModal
@@ -432,7 +377,7 @@ function WheelSpinner({ wheelId, onBack }) {
           onClose={() => setShowExportModal(false)}
         />
       )}
-    </div>
+    </ModulePage>
   );
 }
 
