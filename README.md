@@ -6,7 +6,7 @@ Verktøykassen til klasserommet: 21 verktøy, spill og aktiviteter i ett Windows
 
 ## Last ned
 
-[Last ned nyeste versjon](https://github.com/takoie/SkoolBox/releases/latest), åpne filen som slutter på `setup.exe`, og følg installasjonen. Windows kan vise en advarsel fordi programmet ikke er signert. Velg da «Mer informasjon» og «Kjør likevel».
+[Last ned nyeste versjon](https://github.com/takoie/SkoolBoks/releases/latest), åpne filen som slutter på `setup.exe`, og følg installasjonen. Windows kan vise en advarsel fordi programmet ikke er signert. Velg da «Mer informasjon» og «Kjør likevel».
 
 ## Innhold
 
